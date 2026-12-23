@@ -52,6 +52,7 @@ mod native {
         fn CGDisplayIsBuiltin(display: CGDirectDisplayID) -> u32;
         fn CGDisplayIsOnline(display: CGDirectDisplayID) -> u32;
         fn CGDisplayMirrorsDisplay(display: CGDirectDisplayID) -> CGDirectDisplayID;
+        fn CGDisplayRotation(display: CGDirectDisplayID) -> f64;
         fn CGDisplayVendorNumber(display: CGDirectDisplayID) -> u32;
         fn CGDisplayModelNumber(display: CGDirectDisplayID) -> u32;
         fn CGDisplaySerialNumber(display: CGDirectDisplayID) -> u32;
@@ -72,6 +73,11 @@ mod native {
             display: CGDirectDisplayID,
             x: i32,
             y: i32,
+        ) -> i32;
+        fn CGConfigureDisplayMirrorOfDisplay(
+            config: CGDisplayConfigRef,
+            display: CGDirectDisplayID,
+            master: CGDirectDisplayID,
         ) -> i32;
         fn CGConfigureDisplayWithDisplayMode(
             config: CGDisplayConfigRef,
@@ -198,6 +204,7 @@ mod native {
                 let is_builtin = CGDisplayIsBuiltin(id) != 0;
                 let is_online = CGDisplayIsOnline(id) != 0;
                 let is_mirroring = CGDisplayMirrorsDisplay(id) != 0;
+                let rotation_degrees = (CGDisplayRotation(id).round() as u16) % 360;
                 let vendor = CGDisplayVendorNumber(id);
                 let model = CGDisplayModelNumber(id);
                 let serial = CGDisplaySerialNumber(id);
@@ -328,6 +335,7 @@ mod native {
                     is_builtin,
                     is_online,
                     is_mirroring,
+                    rotation_degrees,
                     connection_type: meta.and_then(|m| m.connection_type.clone()),
                     connected_via_hub: meta.map(|m| m.via_hub).unwrap_or(!is_builtin),
                     bounds_x: bounds.origin.x,
@@ -343,6 +351,7 @@ mod native {
                     physical_height_mm: size_mm.height.round(),
                     diagonal_inches,
                     ddc_supported: false,
+                    ddc_transport: "Initializing".to_string(),
                     brightness_mode: BrightnessControlMode::SoftwareGamma,
                     brightness_percent: brightness,
                     contrast_percent: None,
@@ -350,6 +359,7 @@ mod native {
                     volume_percent: None,
                     muted: None,
                     available_modes: modes,
+                    vcp_features: Vec::new(),
                 });
             }
         }
@@ -575,6 +585,36 @@ mod native {
             CGDisplayRestoreColorSyncSettings();
         }
     }
+
+    pub fn set_display_mirroring(
+        secondary_id: u32,
+        master_id: Option<u32>,
+    ) -> Result<String, String> {
+        unsafe {
+            let mut config: CGDisplayConfigRef = null_mut();
+            if CGBeginDisplayConfiguration(&mut config) != 0 || config.is_null() {
+                return Err("CGBeginDisplayConfiguration failed.".to_string());
+            }
+            let target_master = master_id.unwrap_or(0);
+            let err = CGConfigureDisplayMirrorOfDisplay(config, secondary_id, target_master);
+            if err != 0 {
+                let _ = CGCancelDisplayConfiguration(config);
+                return Err(format!(
+                    "CGConfigureDisplayMirrorOfDisplay failed (CGError {err})."
+                ));
+            }
+            let commit = CGCompleteDisplayConfiguration(config, K_CG_CONFIGURE_PERMANENTLY);
+            if commit != 0 {
+                return Err(format!(
+                    "CGCompleteDisplayConfiguration failed (CGError {commit})."
+                ));
+            }
+        }
+        Ok(match master_id {
+            Some(m) => format!("Mirrored display {} onto master display {}.", secondary_id, m),
+            None => format!("Switched display {} to Extended Desktop mode.", secondary_id),
+        })
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -614,11 +654,18 @@ mod native {
     }
 
     pub fn restore_colorsync_gamma() {}
+
+    pub fn set_display_mirroring(
+        _secondary_id: u32,
+        _master_id: Option<u32>,
+    ) -> Result<String, String> {
+        Err("Display mirroring requires macOS CoreGraphics.".to_string())
+    }
 }
 
 pub use native::{
     apply_gamma_brightness_and_warmth, enumerate_displays, restore_colorsync_gamma,
-    set_display_mode, set_main_display,
+    set_display_mirroring, set_display_mode, set_main_display,
 };
 
 pub fn matches_auto_main_rule(display: &MacDisplay, rule: &AutoMainRule) -> bool {

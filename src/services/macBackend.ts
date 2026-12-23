@@ -3,11 +3,15 @@ import type {
   AppMetadata,
   AppPreferences,
   AutoMainRule,
+  DdcProbeResult,
   DiagnosticSnapshot,
   DisplayProfile,
   ExternalPosition,
   HubEventLog,
   MacDisplay,
+  ProfileApplyReport,
+  VcpFeature,
+  VcpWriteResponse,
 } from '@/types/display';
 
 const RULE_KEY = 'cinexa_studio.auto_main_rule.v1';
@@ -22,6 +26,8 @@ export const DEFAULT_RULE: AutoMainRule = {
   externalPosition: 'above',
   settleDelayMs: 1800,
   applyProfileOnConnect: null,
+  autoUnmirrorOnConnect: true,
+  configurationProtection: false,
   restoreBuiltinOnDisconnect: true,
 };
 
@@ -55,7 +61,7 @@ function pushPreviewLog(kind: string, summary: string, success = false, detail: 
 function buildStandaloneMeta(): AppMetadata {
   return {
     name: 'CiNEXA Studio',
-    subtitle: 'macOS Display Control & USB Hub Auto-Main Utility',
+    subtitle: 'macOS Display Control & USB-C Hub Auto-Main Utility',
     targetMonitor: 'Walton CiNEXA A22i (WD215I09)',
     version: __APP_VERSION__,
     releaseChannel: __APP_RELEASE_CHANNEL__,
@@ -63,7 +69,7 @@ function buildStandaloneMeta(): AppMetadata {
     buildProfile: __APP_BUILD_MODE__,
     runtimePlatform: 'browser-preview',
     coreGraphicsActive: false,
-    ddcEngine: 'CoreGraphics Native Backend Not Attached (Browser Preview)',
+    ddcEngine: 'Apple Silicon IOAVService I²C + CoreGraphics (Attach native macOS app)',
   };
 }
 
@@ -75,9 +81,9 @@ export const macBackend = {
     if (previewLogs.length === 0) {
       pushPreviewLog(
         'startup',
-        'Standalone browser preview active — native macOS CoreGraphics backend not attached.',
+        'Browser preview active — launch CiNEXA Studio.app on macOS for live CoreGraphics & I²C DDC/CI hardware control.',
         false,
-        'Launch CiNEXA Studio.app on macOS to enumerate live displays and activate USB Hub Auto Main Display.',
+        'Apple Silicon IOAVService DDC/CI + CoreGraphics DisplayConfig run natively inside the macOS .app bundle.',
       );
     }
     return [];
@@ -88,6 +94,13 @@ export const macBackend = {
       return invoke<MacDisplay[]>('promote_main_display', { displayId, position });
     }
     throw new Error('Promoting Main Display requires the native macOS CoreGraphics runtime.');
+  },
+
+  async setMirroring(displayId: number, masterDisplayId: number | null): Promise<MacDisplay[]> {
+    if (isTauriMacRuntime()) {
+      return invoke<MacDisplay[]>('set_mirroring', { displayId, masterDisplayId });
+    }
+    throw new Error('Mirror Display switching requires the native macOS CoreGraphics runtime.');
   },
 
   async setDisplayResolution(
@@ -121,7 +134,53 @@ export const macBackend = {
         warmthPercent,
       });
     }
-    throw new Error('Gamma LUT & brightness control requires the native macOS runtime.');
+    throw new Error('Brightness & Eye-Care LUT control requires the native macOS runtime.');
+  },
+
+  async readVcpFeature(displayId: number, code: number): Promise<VcpFeature> {
+    if (isTauriMacRuntime()) {
+      return invoke<VcpFeature>('read_vcp_feature', { displayId, code });
+    }
+    throw new Error('Live hardware VCP read requires CiNEXA Studio.app on macOS.');
+  },
+
+  async writeVcpFeature(displayId: number, code: number, value: number): Promise<VcpWriteResponse> {
+    if (isTauriMacRuntime()) {
+      return invoke<VcpWriteResponse>('write_vcp_feature', { displayId, code, value });
+    }
+    const hex = `0x${code.toString(16).toUpperCase().padStart(2, '0')}`;
+    const err = 'Hardware VCP write refused: no native macOS DDC/CI backend attached.';
+    pushPreviewLog('vcp_write', `VCP ${hex} → ${value} blocked`, false, err);
+    return {
+      confirmed: false,
+      displayId,
+      code,
+      hexCode: hex,
+      requestedValue: value,
+      confirmedValue: null,
+      message: 'Native macOS hardware backend not attached.',
+      error: err,
+    };
+  },
+
+  async testDdcBus(displayId: number): Promise<DdcProbeResult> {
+    if (isTauriMacRuntime()) {
+      return invoke<DdcProbeResult>('test_ddc_bus', { displayId });
+    }
+    const summary = 'I²C DDC/CI bus probe requires CiNEXA Studio.app running natively on macOS.';
+    pushPreviewLog('ddc_probe', summary, false, 'Browser preview mode');
+    return {
+      displayId,
+      ddcResponsive: false,
+      coreGraphicsOk: false,
+      transport: 'Browser Preview (No Hardware Access)',
+      latencyMs: 0,
+      readableFeatures: 0,
+      writableFeatures: 0,
+      summary,
+      error: 'Native macOS IOKit / IOAVService unavailable in browser preview.',
+      testedAt: new Date().toISOString(),
+    };
   },
 
   async resetAllColorTables(): Promise<MacDisplay[]> {
@@ -153,7 +212,7 @@ export const macBackend = {
       'auto_main_rule',
       rule.enabled ? 'Saved Auto Main Display rule (Enabled).' : 'Saved Auto Main Display rule (Paused).',
       true,
-      `Settle delay ${rule.settleDelayMs}ms · Position: ${rule.externalPosition}`,
+      `Settle ${rule.settleDelayMs}ms · Position: ${rule.externalPosition}`,
     );
     return rule;
   },
@@ -195,11 +254,25 @@ export const macBackend = {
     localStorage.setItem(PROFILES_KEY, JSON.stringify(next));
   },
 
-  async applyProfile(profileId: string, displayId: number): Promise<MacDisplay[]> {
+  async applyProfile(profileId: string, displayId: number): Promise<ProfileApplyReport> {
     if (isTauriMacRuntime()) {
-      return invoke<MacDisplay[]>('apply_profile', { profileId, displayId });
+      return invoke<ProfileApplyReport>('apply_profile', { profileId, displayId });
     }
-    throw new Error('Applying display profiles requires the native macOS CoreGraphics runtime.');
+    return {
+      profileId,
+      profileName: 'Profile',
+      displayId,
+      appliedCount: 0,
+      skippedCount: 1,
+      steps: [
+        {
+          label: 'Native macOS Runtime',
+          applied: false,
+          detail: 'Run CiNEXA Studio.app on macOS to apply live display & VCP settings.',
+        },
+      ],
+      summary: 'Skipped: native macOS hardware backend not attached.',
+    };
   },
 
   async getPreferences(): Promise<AppPreferences> {

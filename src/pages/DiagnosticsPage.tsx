@@ -1,9 +1,17 @@
 import React from 'react';
-import { Download, RefreshCw, Trash2 } from 'lucide-react';
+import { Download, RefreshCw, Trash2, Wifi } from 'lucide-react';
 import { useDisplays } from '@/context/DisplayContext';
 
 export const DiagnosticsPage: React.FC = () => {
-  const { displays, eventLogs, refreshDisplays, clearLogs, exportDiagnostics } = useDisplays();
+  const {
+    displays,
+    eventLogs,
+    lastDdcProbe,
+    refreshDisplays,
+    runDdcProbe,
+    clearLogs,
+    exportDiagnostics,
+  } = useDisplays();
 
   const handleExport = async () => {
     const snap = await exportDiagnostics();
@@ -36,6 +44,14 @@ export const DiagnosticsPage: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => void runDdcProbe()}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#34D399]/35 bg-[#34D399]/12 px-3 py-2 text-xs font-semibold text-[#34D399]"
+          >
+            <Wifi className="h-3.5 w-3.5" />
+            <span>Probe DDC/CI Bus</span>
+          </button>
+          <button
+            type="button"
             onClick={() => void handleExport()}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#F5A524] px-3.5 py-2 text-xs font-bold text-[#09090B] hover:bg-[#f7b548]"
           >
@@ -47,6 +63,20 @@ export const DiagnosticsPage: React.FC = () => {
 
       <section className="studio-surface p-5">
         <h2 className="text-sm font-semibold text-[#F5F7FA]">Active CoreGraphics Display Table</h2>
+        {lastDdcProbe && (
+          <div
+            className={`mt-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+              lastDdcProbe.ddcResponsive
+                ? 'border-[#34D399]/35 bg-[#34D399]/10 text-[#34D399]'
+                : 'border-[#F5A524]/35 bg-[#F5A524]/10 text-[#F5A524]'
+            }`}
+          >
+            <div className="font-semibold">{lastDdcProbe.summary}</div>
+            <div className="mt-1 font-mono text-[11px] opacity-85">
+              Transport: {lastDdcProbe.transport} · Latency: {lastDdcProbe.latencyMs}ms · Readable: {lastDdcProbe.readableFeatures} · Writable: {lastDdcProbe.writableFeatures}
+            </div>
+          </div>
+        )}
         {displays.length === 0 ? (
           <p className="mt-3 text-xs text-[#8E98AA]">
             No native macOS CoreGraphics handles attached in this environment.

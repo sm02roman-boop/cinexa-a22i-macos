@@ -1,8 +1,9 @@
 export type MacNavId =
   | 'overview'
+  | 'hardware-osd'
   | 'auto-main'
-  | 'display-modes'
   | 'image-eyecare'
+  | 'display-modes'
   | 'profiles'
   | 'diagnostics'
   | 'settings'
@@ -11,6 +12,57 @@ export type MacNavId =
 export type ExternalPosition = 'above' | 'left' | 'right' | 'below';
 export type AutoMainMatchMode = 'model_keywords' | 'any_external' | 'pinned_display';
 export type BrightnessControlMode = 'hardware_ddc' | 'software_gamma' | 'unavailable';
+export type VcpCategory = 'picture' | 'color' | 'input' | 'audio' | 'display' | 'system' | 'vendor';
+export type AccessStatus = 'supported' | 'unsupported' | 'unverified' | 'error';
+export type ValidationStatus = 'verified' | 'read_only' | 'restricted_vendor' | 'unverified';
+
+export interface VcpNamedValue {
+  code: number;
+  hexCode: string;
+  label: string;
+}
+
+export interface VcpFeature {
+  code: number;
+  hexCode: string;
+  name: string;
+  description: string;
+  category: VcpCategory;
+  currentValue: number | null;
+  minValue: number | null;
+  maxValue: number | null;
+  readStatus: AccessStatus;
+  writeStatus: AccessStatus;
+  vendorSpecific: boolean;
+  supportedValues: VcpNamedValue[];
+  validationStatus: ValidationStatus;
+  lastHardwareResponse: string | null;
+  lastError: string | null;
+}
+
+export interface VcpWriteResponse {
+  confirmed: boolean;
+  displayId: number;
+  code: number;
+  hexCode: string;
+  requestedValue: number;
+  confirmedValue: number | null;
+  message: string;
+  error: string | null;
+}
+
+export interface DdcProbeResult {
+  displayId: number;
+  ddcResponsive: boolean;
+  coreGraphicsOk: boolean;
+  transport: string;
+  latencyMs: number;
+  readableFeatures: number;
+  writableFeatures: number;
+  summary: string;
+  error: string | null;
+  testedAt: string;
+}
 
 export interface DisplayModeItem {
   id: string;
@@ -35,6 +87,7 @@ export interface MacDisplay {
   isBuiltin: boolean;
   isOnline: boolean;
   isMirroring: boolean;
+  rotationDegrees: number;
   connectionType: string | null;
   connectedViaHub: boolean;
   boundsX: number;
@@ -50,6 +103,7 @@ export interface MacDisplay {
   physicalHeightMm: number;
   diagonalInches: number;
   ddcSupported: boolean;
+  ddcTransport: string;
   brightnessMode: BrightnessControlMode;
   brightnessPercent: number;
   contrastPercent: number | null;
@@ -57,6 +111,7 @@ export interface MacDisplay {
   volumePercent: number | null;
   muted: boolean | null;
   availableModes: DisplayModeItem[];
+  vcpFeatures: VcpFeature[];
 }
 
 export interface AutoMainRule {
@@ -67,7 +122,16 @@ export interface AutoMainRule {
   externalPosition: ExternalPosition;
   settleDelayMs: number;
   applyProfileOnConnect: string | null;
+  autoUnmirrorOnConnect: boolean;
+  configurationProtection: boolean;
   restoreBuiltinOnDisconnect: boolean;
+}
+
+export interface ProfileVcpEntry {
+  code: number;
+  hexCode: string;
+  name: string;
+  value: number;
 }
 
 export interface DisplayProfile {
@@ -83,7 +147,24 @@ export interface DisplayProfile {
   warmthPercent: number;
   volumePercent: number | null;
   setAsMain: boolean;
+  vcpSettings: ProfileVcpEntry[];
   updatedAt: string;
+}
+
+export interface ProfileApplyStep {
+  label: string;
+  applied: boolean;
+  detail: string;
+}
+
+export interface ProfileApplyReport {
+  profileId: string;
+  profileName: string;
+  displayId: number;
+  appliedCount: number;
+  skippedCount: number;
+  steps: ProfileApplyStep[];
+  summary: string;
 }
 
 export interface HubEventLog {

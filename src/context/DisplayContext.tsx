@@ -5,12 +5,15 @@ import type {
   AppMetadata,
   AppPreferences,
   AutoMainRule,
+  DdcProbeResult,
   DiagnosticSnapshot,
   DisplayProfile,
   ExternalPosition,
   HubEventLog,
   MacDisplay,
   MacNavId,
+  ProfileApplyReport,
+  VcpWriteResponse,
 } from '@/types/display';
 
 interface ToastItem {
@@ -32,11 +35,15 @@ interface DisplayContextValue {
   profiles: DisplayProfile[];
   eventLogs: HubEventLog[];
   metadata: AppMetadata | null;
+  lastDdcProbe: DdcProbeResult | null;
+  busyVcp: Record<number, boolean>;
+  previousVcpValues: Record<string, number>;
   loading: boolean;
   toast: ToastItem | null;
   dismissToast: () => void;
   refreshDisplays: () => Promise<void>;
   promoteMain: (displayId: number, position?: ExternalPosition) => Promise<void>;
+  toggleMirroring: (displayId: number, masterDisplayId: number | null) => Promise<void>;
   changeMode: (
     displayId: number,
     width: number,
@@ -45,11 +52,15 @@ interface DisplayContextValue {
     preferHidpi: boolean,
   ) => Promise<void>;
   setBrightnessWarmth: (displayId: number, brightness: number, warmth: number) => Promise<void>;
+  readVcp: (displayId: number, code: number) => Promise<void>;
+  writeVcp: (displayId: number, code: number, value: number) => Promise<VcpWriteResponse | null>;
+  revertVcp: (displayId: number, code: number) => Promise<void>;
+  runDdcProbe: () => Promise<DdcProbeResult | null>;
   resetColorTables: () => Promise<void>;
   saveAutoMainRule: (rule: AutoMainRule) => Promise<void>;
   saveProfile: (profile: DisplayProfile) => Promise<void>;
   deleteProfile: (id: string) => Promise<void>;
-  applyProfile: (profileId: string, displayId: number) => Promise<void>;
+  applyProfile: (profileId: string, displayId: number) => Promise<ProfileApplyReport | null>;
   savePreferences: (prefs: AppPreferences) => Promise<void>;
   resetPreferences: () => Promise<void>;
   clearLogs: () => Promise<void>;
@@ -67,6 +78,9 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [profiles, setProfiles] = useState<DisplayProfile[]>([]);
   const [eventLogs, setEventLogs] = useState<HubEventLog[]>([]);
   const [metadata, setMetadata] = useState<AppMetadata | null>(null);
+  const [lastDdcProbe, setLastDdcProbe] = useState<DdcProbeResult | null>(null);
+  const [busyVcp, setBusyVcp] = useState<Record<number, boolean>>({});
+  const [previousVcpValues, setPreviousVcpValues] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastItem | null>(null);
 
@@ -102,7 +116,6 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setDisplays(activeDisplays);
       setSelectedDisplayId((prev) => {
         if (prev && activeDisplays.some((d) => d.displayId === prev)) return prev;
-        // Prefer external display (CiNEXA A22i) first when present
         const ext = activeDisplays.find((d) => !d.isBuiltin);
         return ext?.displayId ?? activeDisplays[0]?.displayId ?? null;
       });
@@ -118,7 +131,6 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     void hydrate();
   }, [hydrate]);
 
-  // Listen to native USB Hub hot-plug events emitted from Rust watcher thread
   useEffect(() => {
     if (!isTauriMacRuntime()) return;
     let unlisten: (() => void) | undefined;
@@ -154,7 +166,7 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         'Display Scan Complete',
         next.length > 0
           ? `Detected ${next.length} active macOS display${next.length === 1 ? '' : 's'}.`
-          : 'No active CoreGraphics display handle attached in this runtime.',
+          : 'No active CoreGraphics display handle attached in browser preview.',
       );
     } finally {
       setLoading(false);
@@ -168,14 +180,31 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setDisplays(next);
         await syncLogs();
         const target = next.find((d) => d.displayId === displayId);
-        notify(
-          'success',
-          'Main Display Updated',
-          `${target?.name ?? 'Display'} is now your macOS Main Display (Menu Bar & Dock moved).`,
-        );
+        notify('success', 'Main Display Updated', `${target?.name ?? 'Display'} is now macOS Main.`);
       } catch (err) {
         await syncLogs();
         notify('error', 'Main Display Error', err instanceof Error ? err.message : String(err));
+      }
+    },
+    [notify, syncLogs],
+  );
+
+  const toggleMirroring = useCallback(
+    async (displayId: number, masterDisplayId: number | null) => {
+      try {
+        const next = await macBackend.setMirroring(displayId, masterDisplayId);
+        setDisplays(next);
+        await syncLogs();
+        notify(
+          'success',
+          masterDisplayId ? 'Mirror Display Enabled' : 'Extended Desktop Enabled',
+          masterDisplayId
+            ? 'Display is now mirrored.'
+            : 'Display switched to independent Extended mode.',
+        );
+      } catch (err) {
+        await syncLogs();
+        notify('error', 'Mirror Switch Failed', err instanceof Error ? err.message : String(err));
       }
     },
     [notify, syncLogs],
@@ -202,7 +231,7 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         notify(
           'success',
           'Display Mode Applied',
-          `Switched to ${width} × ${height} @ ${refreshHz} Hz${preferHidpi ? ' (HiDPI)' : ''}.`,
+          `Switched to ${width} × ${height} @ ${refreshHz}Hz${preferHidpi ? ' (HiDPI)' : ''}.`,
         );
       } catch (err) {
         await syncLogs();
@@ -218,11 +247,100 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const next = await macBackend.setBrightnessAndWarmth(displayId, brightness, warmth);
         setDisplays(next);
       } catch (err) {
-        notify('error', 'LUT Update Failed', err instanceof Error ? err.message : String(err));
+        notify('error', 'Optics Update Failed', err instanceof Error ? err.message : String(err));
       }
     },
     [notify],
   );
+
+  const readVcp = useCallback(
+    async (displayId: number, code: number) => {
+      setBusyVcp((prev) => ({ ...prev, [code]: true }));
+      try {
+        const updated = await macBackend.readVcpFeature(displayId, code);
+        setDisplays((prev) =>
+          prev.map((d) =>
+            d.displayId === displayId
+              ? {
+                  ...d,
+                  vcpFeatures: d.vcpFeatures.map((f) => (f.code === code ? updated : f)),
+                }
+              : d,
+          ),
+        );
+        await syncLogs();
+      } catch (err) {
+        await syncLogs();
+        notify('error', 'Hardware Read Failed', err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusyVcp((prev) => ({ ...prev, [code]: false }));
+      }
+    },
+    [notify, syncLogs],
+  );
+
+  const writeVcp = useCallback(
+    async (displayId: number, code: number, value: number): Promise<VcpWriteResponse | null> => {
+      const key = `${displayId}:${code}`;
+      const existingVal = displays
+        .find((d) => d.displayId === displayId)
+        ?.vcpFeatures.find((f) => f.code === code)?.currentValue;
+
+      setBusyVcp((prev) => ({ ...prev, [code]: true }));
+      try {
+        const resp = await macBackend.writeVcpFeature(displayId, code, value);
+        await syncLogs();
+        if (resp.confirmed) {
+          if (existingVal !== null && existingVal !== undefined && existingVal !== value) {
+            setPreviousVcpValues((prev) => ({ ...prev, [key]: existingVal }));
+          }
+          setDisplays((prev) =>
+            prev.map((d) =>
+              d.displayId === displayId
+                ? {
+                    ...d,
+                    vcpFeatures: d.vcpFeatures.map((f) =>
+                      f.code === code
+                        ? { ...f, currentValue: resp.confirmedValue ?? value, lastError: null }
+                        : f,
+                    ),
+                  }
+                : d,
+            ),
+          );
+          notify('success', `VCP ${resp.hexCode} Confirmed`, `Hardware value set to ${resp.confirmedValue ?? value}.`);
+        } else {
+          notify('error', `VCP ${resp.hexCode} Rejected`, resp.error ?? resp.message);
+        }
+        return resp;
+      } catch (err) {
+        await syncLogs();
+        notify('error', 'Hardware Write Error', err instanceof Error ? err.message : String(err));
+        return null;
+      } finally {
+        setBusyVcp((prev) => ({ ...prev, [code]: false }));
+      }
+    },
+    [displays, notify, syncLogs],
+  );
+
+  const revertVcp = useCallback(
+    async (displayId: number, code: number) => {
+      const prev = previousVcpValues[`${displayId}:${code}`];
+      if (prev === undefined) return;
+      await writeVcp(displayId, code, prev);
+    },
+    [previousVcpValues, writeVcp],
+  );
+
+  const runDdcProbe = useCallback(async () => {
+    const targetId = selectedDisplayId ?? displays[0]?.displayId ?? 0;
+    const res = await macBackend.testDdcBus(targetId);
+    setLastDdcProbe(res);
+    await syncLogs();
+    notify(res.ddcResponsive ? 'success' : 'warning', 'DDC/CI Bus Probe', res.summary);
+    return res;
+  }, [displays, selectedDisplayId, notify, syncLogs]);
 
   const resetColorTables = useCallback(async () => {
     const next = await macBackend.resetAllColorTables();
@@ -236,7 +354,7 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const saved = await macBackend.updateAutoMainRule(rule);
       setAutoMainRule(saved);
       await syncLogs();
-      notify('success', 'Auto Main Rule Saved', 'USB Hub display watcher updated.');
+      notify('success', 'Auto-Main Rule Saved', 'USB-C Hub automation updated.');
     },
     [notify, syncLogs],
   );
@@ -264,15 +382,13 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const applyProfile = useCallback(
-    async (profileId: string, displayId: number) => {
-      try {
-        const next = await macBackend.applyProfile(profileId, displayId);
-        setDisplays(next);
-        await syncLogs();
-        notify('success', 'Profile Applied', 'Display settings updated.');
-      } catch (err) {
-        notify('error', 'Apply Failed', err instanceof Error ? err.message : String(err));
-      }
+    async (profileId: string, displayId: number): Promise<ProfileApplyReport | null> => {
+      const report = await macBackend.applyProfile(profileId, displayId);
+      const next = await macBackend.listDisplays();
+      if (next.length > 0) setDisplays(next);
+      await syncLogs();
+      notify(report.appliedCount > 0 ? 'success' : 'warning', `Profile "${report.profileName}"`, report.summary);
+      return report;
     },
     [notify, syncLogs],
   );
@@ -318,13 +434,21 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         profiles,
         eventLogs,
         metadata,
+        lastDdcProbe,
+        busyVcp,
+        previousVcpValues,
         loading,
         toast,
         dismissToast: () => setToast(null),
         refreshDisplays,
         promoteMain,
+        toggleMirroring,
         changeMode,
         setBrightnessWarmth,
+        readVcp,
+        writeVcp,
+        revertVcp,
+        runDdcProbe,
         resetColorTables,
         saveAutoMainRule,
         saveProfile,

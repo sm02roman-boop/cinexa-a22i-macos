@@ -37,8 +37,16 @@ export const ProfilesPage: React.FC = () => {
       preferHidpi: selectedDisplay?.isHidpi ?? false,
       brightnessPercent: brightness,
       warmthPercent: warmth,
-      volumePercent: null,
+      volumePercent: selectedDisplay?.volumePercent ?? null,
       setAsMain,
+      vcpSettings: (selectedDisplay?.vcpFeatures ?? [])
+        .filter((f) => f.writeStatus === 'supported' && f.currentValue !== null)
+        .map((f) => ({
+          code: f.code,
+          hexCode: f.hexCode,
+          name: f.name,
+          value: f.currentValue ?? 0,
+        })),
       updatedAt: new Date().toISOString(),
     };
     await saveProfile(prof);

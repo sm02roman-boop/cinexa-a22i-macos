@@ -2,6 +2,7 @@ import React from 'react';
 import { DisplayProvider, useDisplays } from '@/context/DisplayContext';
 import { MacShell } from '@/components/MacShell';
 import { OverviewPage } from '@/pages/OverviewPage';
+import { HardwareOsdPage } from '@/pages/HardwareOsdPage';
 import { AutoMainPage } from '@/pages/AutoMainPage';
 import { DisplayModesPage } from '@/pages/DisplayModesPage';
 import { ImageEyeCarePage } from '@/pages/ImageEyeCarePage';
@@ -15,6 +16,8 @@ const Router: React.FC = () => {
   switch (activeNav) {
     case 'overview':
       return <OverviewPage />;
+    case 'hardware-osd':
+      return <HardwareOsdPage />;
     case 'auto-main':
       return <AutoMainPage />;
     case 'display-modes':

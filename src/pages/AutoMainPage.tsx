@@ -129,6 +129,38 @@ export const AutoMainPage: React.FC = () => {
               className="mt-2.5 w-full accent-[#F5A524]"
             />
           </div>
+
+          <div className="space-y-3 border-t border-white/[0.07] pt-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-medium text-[#FAFAFA]">
+                  Auto Un-Mirror on Hub Connect
+                </div>
+                <div className="text-[11px] text-[#8A8F98]">
+                  Automatically switches WD215I09 from Mirrored to Extended Desktop
+                </div>
+              </div>
+              <AppleToggle
+                checked={autoMainRule.autoUnmirrorOnConnect}
+                onChange={(v) => patch({ autoUnmirrorOnConnect: v })}
+                label="Auto Un-Mirror on Hub Connect"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-medium text-[#FAFAFA]">Configuration Protection</div>
+                <div className="text-[11px] text-[#8A8F98]">
+                  Protects your Main Display &amp; alignment rule across USB hub reconnects
+                </div>
+              </div>
+              <AppleToggle
+                checked={autoMainRule.configurationProtection}
+                onChange={(v) => patch({ configurationProtection: v })}
+                label="Configuration Protection"
+              />
+            </div>
+          </div>
         </section>
 
         <section className="studio-surface space-y-4 p-5">

@@ -1,10 +1,12 @@
 mod commands;
+mod ddc;
 mod macos;
+mod mccs;
 mod models;
 mod storage;
 
-use commands::{push_event, refresh_displays_inner, SharedState};
-use macos::{matches_auto_main_rule, set_main_display};
+use commands::{apply_profile_inner, push_event, refresh_displays_inner, SharedState};
+use macos::{matches_auto_main_rule, set_display_mirroring, set_main_display};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -59,7 +61,7 @@ fn spawn_usb_hub_watcher(app_handle: tauri::AppHandle, state: Arc<SharedState>) 
                         Some(disp.name.clone()),
                         true,
                         format!(
-                            "Detected newly attached display '{}' ({}x{} @ {:.0}Hz).",
+                            "Detected newly attached display '{}' ({}×{} @ {:.0}Hz).",
                             disp.name,
                             disp.logical_width,
                             disp.logical_height,
@@ -71,10 +73,22 @@ fn spawn_usb_hub_watcher(app_handle: tauri::AppHandle, state: Arc<SharedState>) 
 
                 if rule.enabled {
                     if let Some(target) = added.iter().find(|d| matches_auto_main_rule(d, &rule)) {
-                        if !target.is_main {
-                            let delay = rule.settle_delay_ms.clamp(250, 8000);
-                            std::thread::sleep(Duration::from_millis(delay));
+                        let delay = rule.settle_delay_ms.clamp(250, 8000);
+                        std::thread::sleep(Duration::from_millis(delay));
 
+                        if rule.auto_unmirror_on_connect && target.is_mirroring {
+                            let _ = set_display_mirroring(target.display_id, None);
+                            push_event(
+                                &state.logs,
+                                "auto_unmirror",
+                                Some(target.name.clone()),
+                                true,
+                                format!("Auto-switched '{}' from Mirrored to Extended Desktop.", target.name),
+                                None,
+                            );
+                        }
+
+                        if !target.is_main {
                             match set_main_display(target.display_id, &rule.external_position) {
                                 Ok(msg) => {
                                     push_event(
@@ -82,7 +96,10 @@ fn spawn_usb_hub_watcher(app_handle: tauri::AppHandle, state: Arc<SharedState>) 
                                         "auto_main_promoted",
                                         Some(target.name.clone()),
                                         true,
-                                        format!("Auto-promoted '{}' to Main Display after USB hub connect.", target.name),
+                                        format!(
+                                            "Auto-promoted '{}' to Main Display after USB-C hub connect.",
+                                            target.name
+                                        ),
                                         Some(msg),
                                     );
                                 }
@@ -97,8 +114,15 @@ fn spawn_usb_hub_watcher(app_handle: tauri::AppHandle, state: Arc<SharedState>) 
                                     );
                                 }
                             }
-                            let _ = refresh_displays_inner(&state);
                         }
+
+                        if let Some(ref prof_id) = rule.apply_profile_on_connect {
+                            if !prof_id.trim().is_empty() {
+                                let _ = apply_profile_inner(prof_id, target.display_id, &state);
+                            }
+                        }
+
+                        let _ = refresh_displays_inner(&state);
                     }
                 }
 
@@ -109,7 +133,10 @@ fn spawn_usb_hub_watcher(app_handle: tauri::AppHandle, state: Arc<SharedState>) 
                     "usb_hub_disconnect",
                     None,
                     true,
-                    format!("Detected {} display(s) disconnected (USB hub unplugged).", removed_count),
+                    format!(
+                        "Detected {} display(s) disconnected (USB-C hub unplugged).",
+                        removed_count
+                    ),
                     None,
                 );
                 let _ = app_handle.emit("displays-changed", ());
@@ -158,7 +185,6 @@ pub fn run() {
             app.manage(state.clone());
             spawn_usb_hub_watcher(app.handle().clone(), state.clone());
 
-            // Native macOS Menu Bar Tray (BetterDisplay-style quick control)
             let show_item =
                 MenuItem::with_id(app, "show", "Open CiNEXA Studio", true, None::<&str>)?;
             let promote_item = MenuItem::with_id(
@@ -240,8 +266,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_displays,
             commands::promote_main_display,
+            commands::set_mirroring,
             commands::set_display_resolution,
             commands::set_display_brightness_warmth,
+            commands::read_vcp_feature,
+            commands::write_vcp_feature,
+            commands::test_ddc_bus,
             commands::reset_all_color_tables,
             commands::get_auto_main_rule,
             commands::update_auto_main_rule,

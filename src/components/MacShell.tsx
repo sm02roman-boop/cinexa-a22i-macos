@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Activity,
   Bookmark,
+  Cpu,
   Info,
   Layers,
   MonitorCog,
@@ -21,6 +22,7 @@ const DOCK_TABS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'overview', label: 'Stage', icon: Layers },
+  { id: 'hardware-osd', label: 'Hardware OSD', icon: Cpu },
   { id: 'auto-main', label: 'Hub Auto-Main', icon: Usb },
   { id: 'image-eyecare', label: 'Optics', icon: Sun },
   { id: 'display-modes', label: 'Modes', icon: MonitorCog },

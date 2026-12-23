@@ -25,6 +25,92 @@ pub enum BrightnessControlMode {
     Unavailable,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum VcpCategory {
+    Picture,
+    Color,
+    Input,
+    Audio,
+    Display,
+    System,
+    Vendor,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessStatus {
+    Supported,
+    Unsupported,
+    Unverified,
+    Error,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ValidationStatus {
+    Verified,
+    ReadOnly,
+    RestrictedVendor,
+    Unverified,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VcpNamedValue {
+    pub code: u32,
+    pub hex_code: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VcpFeature {
+    pub code: u8,
+    pub hex_code: String,
+    pub name: String,
+    pub description: String,
+    pub category: VcpCategory,
+    pub current_value: Option<u32>,
+    pub min_value: Option<u32>,
+    pub max_value: Option<u32>,
+    pub read_status: AccessStatus,
+    pub write_status: AccessStatus,
+    pub vendor_specific: bool,
+    pub supported_values: Vec<VcpNamedValue>,
+    pub validation_status: ValidationStatus,
+    pub last_hardware_response: Option<String>,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VcpWriteResponse {
+    pub confirmed: bool,
+    pub display_id: u32,
+    pub code: u8,
+    pub hex_code: String,
+    pub requested_value: u32,
+    pub confirmed_value: Option<u32>,
+    pub message: String,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DdcProbeResult {
+    pub display_id: u32,
+    pub ddc_responsive: bool,
+    pub core_graphics_ok: bool,
+    pub transport: String,
+    pub latency_ms: u64,
+    pub readable_features: usize,
+    pub writable_features: usize,
+    pub summary: String,
+    pub error: Option<String>,
+    pub tested_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DisplayModeItem {
@@ -52,6 +138,7 @@ pub struct MacDisplay {
     pub is_builtin: bool,
     pub is_online: bool,
     pub is_mirroring: bool,
+    pub rotation_degrees: u16,
     pub connection_type: Option<String>,
     pub connected_via_hub: bool,
     pub bounds_x: f64,
@@ -67,6 +154,7 @@ pub struct MacDisplay {
     pub physical_height_mm: f64,
     pub diagonal_inches: f64,
     pub ddc_supported: bool,
+    pub ddc_transport: String,
     pub brightness_mode: BrightnessControlMode,
     pub brightness_percent: u8,
     pub contrast_percent: Option<u8>,
@@ -74,6 +162,7 @@ pub struct MacDisplay {
     pub volume_percent: Option<u8>,
     pub muted: Option<bool>,
     pub available_modes: Vec<DisplayModeItem>,
+    pub vcp_features: Vec<VcpFeature>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -86,6 +175,8 @@ pub struct AutoMainRule {
     pub external_position: ExternalPosition,
     pub settle_delay_ms: u64,
     pub apply_profile_on_connect: Option<String>,
+    pub auto_unmirror_on_connect: bool,
+    pub configuration_protection: bool,
     pub restore_builtin_on_disconnect: bool,
 }
 
@@ -99,9 +190,20 @@ impl Default for AutoMainRule {
             external_position: ExternalPosition::Above,
             settle_delay_ms: 1800,
             apply_profile_on_connect: None,
+            auto_unmirror_on_connect: true,
+            configuration_protection: false,
             restore_builtin_on_disconnect: true,
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileVcpEntry {
+    pub code: u8,
+    pub hex_code: String,
+    pub name: String,
+    pub value: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -119,7 +221,29 @@ pub struct DisplayProfile {
     pub warmth_percent: u8,
     pub volume_percent: Option<u8>,
     pub set_as_main: bool,
+    #[serde(default)]
+    pub vcp_settings: Vec<ProfileVcpEntry>,
     pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileApplyStep {
+    pub label: String,
+    pub applied: bool,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileApplyReport {
+    pub profile_id: String,
+    pub profile_name: String,
+    pub display_id: u32,
+    pub applied_count: usize,
+    pub skipped_count: usize,
+    pub steps: Vec<ProfileApplyStep>,
+    pub summary: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

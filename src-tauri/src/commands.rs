@@ -1,10 +1,15 @@
+use crate::ddc::{
+    execute_validated_vcp_write, probe_external_vcp_features, read_vcp, transport_name,
+};
 use crate::macos::{
     apply_gamma_brightness_and_warmth, enumerate_displays, restore_colorsync_gamma,
-    set_display_mode, set_main_display,
+    set_display_mirroring, set_display_mode, set_main_display,
 };
+use crate::mccs::format_hex;
 use crate::models::{
-    AppMetadata, AppPreferences, AutoMainRule, DiagnosticSnapshot, DisplayProfile,
-    ExternalPosition, HubEventLog, MacDisplay,
+    AccessStatus, AppMetadata, AppPreferences, AutoMainRule, BrightnessControlMode, DdcProbeResult,
+    DiagnosticSnapshot, DisplayProfile, ExternalPosition, HubEventLog, MacDisplay,
+    ProfileApplyReport, ProfileApplyStep, VcpFeature, VcpWriteResponse,
 };
 use crate::storage::{sync_macos_launch_agent, Storage};
 use chrono::Utc;
@@ -45,8 +50,8 @@ pub fn push_event(
                 detail,
             },
         );
-        if guard.len() > 250 {
-            guard.truncate(250);
+        if guard.len() > 300 {
+            guard.truncate(300);
         }
     }
 }
@@ -54,7 +59,7 @@ pub fn push_event(
 pub fn build_metadata() -> AppMetadata {
     AppMetadata {
         name: "CiNEXA Studio".to_string(),
-        subtitle: "macOS Display Control & USB Hub Auto-Main Utility".to_string(),
+        subtitle: "macOS Display Control & USB-C Hub Auto-Main Utility".to_string(),
         target_monitor: "Walton CiNEXA A22i (WD215I09)".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         release_channel: option_env!("CINEXA_RELEASE_CHANNEL")
@@ -68,11 +73,7 @@ pub fn build_metadata() -> AppMetadata {
             .to_string(),
         runtime_platform: format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH),
         core_graphics_active: cfg!(target_os = "macos"),
-        ddc_engine: if cfg!(target_os = "macos") {
-            "CoreGraphics DisplayConfig + Gamma LUT Engine".to_string()
-        } else {
-            "Non-macOS Host".to_string()
-        },
+        ddc_engine: transport_name().to_string(),
     }
 }
 
@@ -87,7 +88,46 @@ pub fn refresh_displays_inner(state: &SharedState) -> Vec<MacDisplay> {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default();
-    let detected = enumerate_displays(&b, &w);
+    let mut detected = enumerate_displays(&b, &w);
+
+    // Enrich external monitors with live Apple Silicon IOAVService DDC/CI probe
+    let mut probed_once: Option<(bool, Vec<VcpFeature>)> = None;
+    for disp in &mut detected {
+        disp.ddc_transport = transport_name().to_string();
+        if !disp.is_builtin {
+            let (alive, features) = probed_once
+                .get_or_insert_with(probe_external_vcp_features)
+                .clone();
+            disp.ddc_supported = alive;
+            if alive {
+                disp.brightness_mode = BrightnessControlMode::HardwareDdc;
+                if let Some(hw_b) = features
+                    .iter()
+                    .find(|f| f.code == 0x10)
+                    .and_then(|f| f.current_value)
+                {
+                    disp.brightness_percent = hw_b.min(100) as u8;
+                }
+                disp.contrast_percent = features
+                    .iter()
+                    .find(|f| f.code == 0x12)
+                    .and_then(|f| f.current_value)
+                    .map(|v| v.min(100) as u8);
+                disp.volume_percent = features
+                    .iter()
+                    .find(|f| f.code == 0x62)
+                    .and_then(|f| f.current_value)
+                    .map(|v| v.min(100) as u8);
+                disp.muted = features
+                    .iter()
+                    .find(|f| f.code == 0x8D)
+                    .and_then(|f| f.current_value)
+                    .map(|v| v == 1);
+            }
+            disp.vcp_features = features;
+        }
+    }
+
     if let Ok(mut guard) = state.displays.lock() {
         *guard = detected.clone();
     }
@@ -146,6 +186,31 @@ pub fn promote_main_display(
 }
 
 #[tauri::command]
+pub fn set_mirroring(
+    display_id: u32,
+    master_display_id: Option<u32>,
+    state: State<'_, Arc<SharedState>>,
+) -> Result<Vec<MacDisplay>, String> {
+    match set_display_mirroring(display_id, master_display_id) {
+        Ok(msg) => {
+            push_event(&state.logs, "mirror_display", None, true, msg, None);
+            Ok(refresh_displays_inner(&state))
+        }
+        Err(err) => {
+            push_event(
+                &state.logs,
+                "mirror_display",
+                None,
+                false,
+                "Display mirroring change failed",
+                Some(err.clone()),
+            );
+            Err(err)
+        }
+    }
+}
+
+#[tauri::command]
 pub fn set_display_resolution(
     display_id: u32,
     width: usize,
@@ -188,7 +253,27 @@ pub fn set_display_brightness_warmth(
 ) -> Result<Vec<MacDisplay>, String> {
     let b = brightness_percent.clamp(15, 100);
     let w = warmth_percent.clamp(0, 100);
-    apply_gamma_brightness_and_warmth(display_id, b, w)?;
+    let prefer_ddc = state
+        .preferences
+        .lock()
+        .map(|p| p.prefer_hardware_ddc)
+        .unwrap_or(true);
+
+    let mut used_hw_ddc = false;
+    if prefer_ddc {
+        if let Ok(mut guard) = state.displays.lock() {
+            if let Some(disp) = guard.iter_mut().find(|d| d.display_id == display_id) {
+                if !disp.is_builtin && disp.ddc_supported {
+                    let resp = execute_validated_vcp_write(disp, 0x10, b as u32);
+                    used_hw_ddc = resp.confirmed;
+                }
+            }
+        }
+    }
+
+    // Apply CoreGraphics LUT: full luminance if software-only, or pure Eye-Care warmth if hardware DDC set brightness
+    let lut_brightness = if used_hw_ddc { 100 } else { b };
+    apply_gamma_brightness_and_warmth(display_id, lut_brightness, w)?;
 
     if let Ok(mut guard) = state.soft_brightness.lock() {
         guard.insert(display_id, b);
@@ -201,7 +286,140 @@ pub fn set_display_brightness_warmth(
 }
 
 #[tauri::command]
-pub fn reset_all_color_tables(state: State<'_, Arc<SharedState>>) -> Result<Vec<MacDisplay>, String> {
+pub fn read_vcp_feature(
+    display_id: u32,
+    code: u8,
+    state: State<'_, Arc<SharedState>>,
+) -> Result<VcpFeature, String> {
+    let hex = format_hex(code);
+    match read_vcp(code) {
+        Ok(reply) => {
+            push_event(
+                &state.logs,
+                "vcp_read",
+                Some(hex.clone()),
+                true,
+                format!("VCP {} read confirmed: {} / {}", hex, reply.current, reply.max),
+                Some(reply.raw_hex.clone()),
+            );
+            let mut guard = state.displays.lock().map_err(|_| "Lock poisoned".to_string())?;
+            let disp = guard
+                .iter_mut()
+                .find(|d| d.display_id == display_id)
+                .ok_or_else(|| "Display not found.".to_string())?;
+            let feat = disp
+                .vcp_features
+                .iter_mut()
+                .find(|f| f.code == code)
+                .ok_or_else(|| "VCP feature not found.".to_string())?;
+            feat.current_value = Some(reply.current);
+            if reply.max > 0 {
+                feat.max_value = Some(reply.max);
+            }
+            feat.read_status = AccessStatus::Supported;
+            feat.last_hardware_response = Some(reply.raw_hex);
+            feat.last_error = None;
+            Ok(feat.clone())
+        }
+        Err(err) => {
+            push_event(
+                &state.logs,
+                "vcp_read",
+                Some(hex.clone()),
+                false,
+                format!("VCP {} hardware read failed", hex),
+                Some(err.clone()),
+            );
+            Err(err)
+        }
+    }
+}
+
+#[tauri::command]
+pub fn write_vcp_feature(
+    display_id: u32,
+    code: u8,
+    value: u32,
+    state: State<'_, Arc<SharedState>>,
+) -> Result<VcpWriteResponse, String> {
+    let mut guard = state.displays.lock().map_err(|_| "Lock poisoned".to_string())?;
+    let disp = guard
+        .iter_mut()
+        .find(|d| d.display_id == display_id)
+        .ok_or_else(|| "Display not found.".to_string())?;
+
+    let resp = execute_validated_vcp_write(disp, code, value);
+    push_event(
+        &state.logs,
+        "vcp_write",
+        Some(disp.name.clone()),
+        resp.confirmed,
+        format!("VCP {} → {}: {}", resp.hex_code, value, resp.message),
+        resp.error.clone(),
+    );
+    Ok(resp)
+}
+
+#[tauri::command]
+pub fn test_ddc_bus(
+    display_id: u32,
+    state: State<'_, Arc<SharedState>>,
+) -> Result<DdcProbeResult, String> {
+    let started = std::time::Instant::now();
+    let (alive, features) = probe_external_vcp_features();
+    let elapsed = started.elapsed().as_millis() as u64;
+
+    let readable = features
+        .iter()
+        .filter(|f| f.read_status == AccessStatus::Supported)
+        .count();
+    let writable = features
+        .iter()
+        .filter(|f| f.write_status == AccessStatus::Supported)
+        .count();
+
+    let summary = if alive {
+        format!(
+            "Apple Silicon IOAVService I²C DDC/CI verified in {} ms ({} readable, {} writable VCP registers).",
+            elapsed, readable, writable
+        )
+    } else {
+        "Hardware I²C DDC/CI did not reply (USB-C hub or HDMI adapter may filter I²C). CoreGraphics DisplayConfig, Auto-Main, and 256-LUT Optics remain active.".to_string()
+    };
+
+    push_event(
+        &state.logs,
+        "ddc_probe",
+        Some(format!("Display {}", display_id)),
+        alive,
+        summary.clone(),
+        Some(format!("Latency: {} ms", elapsed)),
+    );
+
+    let _ = refresh_displays_inner(&state);
+
+    Ok(DdcProbeResult {
+        display_id,
+        ddc_responsive: alive,
+        core_graphics_ok: cfg!(target_os = "macos"),
+        transport: transport_name().to_string(),
+        latency_ms: elapsed,
+        readable_features: readable,
+        writable_features: writable,
+        summary,
+        error: if alive {
+            None
+        } else {
+            Some("No I²C ACK on 0x37/0x51".to_string())
+        },
+        tested_at: Utc::now().to_rfc3339(),
+    })
+}
+
+#[tauri::command]
+pub fn reset_all_color_tables(
+    state: State<'_, Arc<SharedState>>,
+) -> Result<Vec<MacDisplay>, String> {
     restore_colorsync_gamma();
     if let Ok(mut guard) = state.soft_brightness.lock() {
         guard.clear();
@@ -244,9 +462,9 @@ pub fn update_auto_main_rule(
         None,
         true,
         if rule.enabled {
-            "Updated USB Hub Auto Main Display rule (Enabled)."
+            "Updated USB-C Hub Auto Main Display rule (Enabled)."
         } else {
-            "Updated USB Hub Auto Main Display rule (Paused)."
+            "Updated USB-C Hub Auto Main Display rule (Paused)."
         },
         Some(format!(
             "Mode: {:?}, Settle delay: {} ms, Position: {:?}",
@@ -298,12 +516,11 @@ pub fn delete_profile(profile_id: String, state: State<'_, Arc<SharedState>>) ->
     Ok(())
 }
 
-#[tauri::command]
-pub fn apply_profile(
-    profile_id: String,
+pub fn apply_profile_inner(
+    profile_id: &str,
     display_id: u32,
-    state: State<'_, Arc<SharedState>>,
-) -> Result<Vec<MacDisplay>, String> {
+    state: &SharedState,
+) -> Result<ProfileApplyReport, String> {
     let profile = {
         let guard = state
             .profiles
@@ -316,42 +533,150 @@ pub fn apply_profile(
             .ok_or_else(|| "Profile not found.".to_string())?
     };
 
+    let mut steps = Vec::new();
+    let mut applied_count = 0usize;
+    let mut skipped_count = 0usize;
+
     if profile.set_as_main {
         let pos = state
             .auto_main_rule
             .lock()
             .map(|r| r.external_position.clone())
             .unwrap_or(ExternalPosition::Above);
-        let _ = set_main_display(display_id, &pos);
+        match set_main_display(display_id, &pos) {
+            Ok(msg) => {
+                applied_count += 1;
+                steps.push(ProfileApplyStep {
+                    label: "Main Display Promotion".to_string(),
+                    applied: true,
+                    detail: msg,
+                });
+            }
+            Err(err) => {
+                skipped_count += 1;
+                steps.push(ProfileApplyStep {
+                    label: "Main Display Promotion".to_string(),
+                    applied: false,
+                    detail: err,
+                });
+            }
+        }
     }
 
     if let (Some(w), Some(h)) = (profile.target_width, profile.target_height) {
         let hz = profile.target_refresh_hz.unwrap_or(100.0);
-        let _ = set_display_mode(display_id, w, h, hz, profile.prefer_hidpi);
+        match set_display_mode(display_id, w, h, hz, profile.prefer_hidpi) {
+            Ok(msg) => {
+                applied_count += 1;
+                steps.push(ProfileApplyStep {
+                    label: format!("Mode {}×{} @ {:.0}Hz", w, h, hz),
+                    applied: true,
+                    detail: msg,
+                });
+            }
+            Err(err) => {
+                skipped_count += 1;
+                steps.push(ProfileApplyStep {
+                    label: format!("Mode {}×{} @ {:.0}Hz", w, h, hz),
+                    applied: false,
+                    detail: err,
+                });
+            }
+        }
     }
 
-    let _ = apply_gamma_brightness_and_warmth(
+    match apply_gamma_brightness_and_warmth(
         display_id,
         profile.brightness_percent,
         profile.warmth_percent,
+    ) {
+        Ok(()) => {
+            if let Ok(mut guard) = state.soft_brightness.lock() {
+                guard.insert(display_id, profile.brightness_percent);
+            }
+            if let Ok(mut guard) = state.soft_warmth.lock() {
+                guard.insert(display_id, profile.warmth_percent);
+            }
+            applied_count += 1;
+            steps.push(ProfileApplyStep {
+                label: "Optical LUT (Luminance & Warmth)".to_string(),
+                applied: true,
+                detail: format!(
+                    "{}% Luminance, {}% Eye-Care Warmth",
+                    profile.brightness_percent, profile.warmth_percent
+                ),
+            });
+        }
+        Err(err) => {
+            skipped_count += 1;
+            steps.push(ProfileApplyStep {
+                label: "Optical LUT (Luminance & Warmth)".to_string(),
+                applied: false,
+                detail: err,
+            });
+        }
+    }
+
+    // Apply any hardware VCP settings saved inside this profile safely
+    if !profile.vcp_settings.is_empty() {
+        if let Ok(mut guard) = state.displays.lock() {
+            if let Some(disp) = guard.iter_mut().find(|d| d.display_id == display_id) {
+                for entry in &profile.vcp_settings {
+                    let resp = execute_validated_vcp_write(disp, entry.code, entry.value);
+                    if resp.confirmed {
+                        applied_count += 1;
+                        steps.push(ProfileApplyStep {
+                            label: format!("VCP {} ({})", entry.hex_code, entry.name),
+                            applied: true,
+                            detail: format!("Confirmed value {}", resp.confirmed_value.unwrap_or(entry.value)),
+                        });
+                    } else {
+                        skipped_count += 1;
+                        steps.push(ProfileApplyStep {
+                            label: format!("VCP {} ({})", entry.hex_code, entry.name),
+                            applied: false,
+                            detail: resp.error.unwrap_or(resp.message),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    let summary = format!(
+        "Applied {} action(s), skipped {} unsupported.",
+        applied_count, skipped_count
     );
-    if let Ok(mut guard) = state.soft_brightness.lock() {
-        guard.insert(display_id, profile.brightness_percent);
-    }
-    if let Ok(mut guard) = state.soft_warmth.lock() {
-        guard.insert(display_id, profile.warmth_percent);
-    }
 
     push_event(
         &state.logs,
         "profile_apply",
         Some(profile.name.clone()),
-        true,
-        format!("Applied profile '{}' to display {}.", profile.name, display_id),
+        applied_count > 0,
+        format!("Profile '{}': {}", profile.name, summary),
         None,
     );
 
-    Ok(refresh_displays_inner(&state))
+    let _ = refresh_displays_inner(state);
+
+    Ok(ProfileApplyReport {
+        profile_id: profile.id,
+        profile_name: profile.name,
+        display_id,
+        applied_count,
+        skipped_count,
+        steps,
+        summary,
+    })
+}
+
+#[tauri::command]
+pub fn apply_profile(
+    profile_id: String,
+    display_id: u32,
+    state: State<'_, Arc<SharedState>>,
+) -> Result<ProfileApplyReport, String> {
+    apply_profile_inner(&profile_id, display_id, &state)
 }
 
 #[tauri::command]

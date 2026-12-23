@@ -1,0 +1,71 @@
+<svg width="1280" height="320" viewBox="0 0 1280 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bgMac" x1="0" y1="0" x2="1280" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A0C11"/>
+      <stop offset="55%" stop-color="#10131C"/>
+      <stop offset="100%" stop-color="#141824"/>
+    </linearGradient>
+    <radialGradient id="blueOrb" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(220 120) scale(360 220)">
+      <stop offset="0%" stop-color="#0A84FF" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0A84FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="greenOrb" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1060 220) scale(300 180)">
+      <stop offset="0%" stop-color="#30D158" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#30D158" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="iconGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0A84FF"/>
+      <stop offset="100%" stop-color="#BF5AF2"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="320" rx="20" fill="url(#bgMac)"/>
+  <rect width="1280" height="320" rx="20" fill="url(#blueOrb)"/>
+  <rect width="1280" height="320" rx="20" fill="url(#greenOrb)"/>
+  <rect x="1" y="1" width="1278" height="318" rx="19" stroke="white" stroke-opacity="0.1" stroke-width="1.2"/>
+
+  <!-- macOS Traffic Lights accent -->
+  <circle cx="38" cy="28" r="5.5" fill="#FF5F57"/>
+  <circle cx="56" cy="28" r="5.5" fill="#FEBC2E"/>
+  <circle cx="74" cy="28" r="5.5" fill="#28C840"/>
+
+  <!-- Emblem -->
+  <g transform="translate(80, 106)">
+    <rect width="98" height="98" rx="24" fill="url(#iconGrad)"/>
+    <rect x="18" y="24" width="62" height="40" rx="8" fill="#0C0E13" stroke="white" stroke-opacity="0.7" stroke-width="2"/>
+    <rect x="20" y="26" width="58" height="7" rx="3" fill="#0A84FF"/>
+    <circle cx="49" cy="49" r="8" fill="#30D158"/>
+    <rect x="42" y="67" width="14" height="6" rx="2" fill="white" fill-opacity="0.85"/>
+    <rect x="33" y="74" width="32" height="4" rx="2" fill="white" fill-opacity="0.85"/>
+  </g>
+
+  <!-- Title -->
+  <g transform="translate(212, 100)">
+    <text x="0" y="0" fill="#0A84FF" font-family="SF Mono, ui-monospace, monospace" font-size="11.5" font-weight="600" letter-spacing="0.12em">MACOS DISPLAY MANAGER · WALTON CINEXA A22i (WD215I09)</text>
+    <text x="0" y="54" fill="#F5F7FA" font-family="-apple-system, BlinkMacSystemFont, SF Pro Display, Inter, sans-serif" font-size="48" font-weight="700" letter-spacing="-0.03em">CiNEXA Studio</text>
+    <text x="0" y="84" fill="#9BA4B5" font-family="-apple-system, BlinkMacSystemFont, SF Pro Text, Inter, sans-serif" font-size="16">Automatic Main Display promotion when connecting via USB-C Hub,</text>
+    <text x="0" y="106" fill="#9BA4B5" font-family="-apple-system, BlinkMacSystemFont, SF Pro Text, Inter, sans-serif" font-size="16">CoreGraphics HiDPI / 100Hz switching &amp; BetterDisplay-style Eye-Care dimming.</text>
+  </g>
+
+  <!-- Right Spec Card -->
+  <g transform="translate(930, 64)">
+    <rect width="276" height="196" rx="16" fill="#161A23" fill-opacity="0.92" stroke="white" stroke-opacity="0.09"/>
+    <text x="20" y="30" fill="#8E98AA" font-family="SF Mono, ui-monospace, monospace" font-size="10.5" font-weight="600" letter-spacing="0.09em">MACOS NATIVE ENGINE</text>
+    <line x1="20" y1="42" x2="256" y2="42" stroke="white" stroke-opacity="0.08"/>
+
+    <text x="20" y="68" fill="#9BA4B5" font-family="-apple-system, sans-serif" font-size="12">Auto Main Display</text>
+    <text x="256" y="68" text-anchor="end" fill="#30D158" font-family="SF Mono, ui-monospace, monospace" font-size="11.5" font-weight="600">USB-C Hub Ready</text>
+
+    <text x="20" y="96" fill="#9BA4B5" font-family="-apple-system, sans-serif" font-size="12">Display API</text>
+    <text x="256" y="96" text-anchor="end" fill="#0A84FF" font-family="SF Mono, ui-monospace, monospace" font-size="11.5" font-weight="600">CoreGraphics</text>
+
+    <text x="20" y="124" fill="#9BA4B5" font-family="-apple-system, sans-serif" font-size="12">Core Runtime</text>
+    <text x="256" y="124" text-anchor="end" fill="#F5F7FA" font-family="SF Mono, ui-monospace, monospace" font-size="11.5" font-weight="600">Rust + Tauri 2</text>
+
+    <text x="20" y="152" fill="#9BA4B5" font-family="-apple-system, sans-serif" font-size="12">Dimming &amp; Warmth</text>
+    <text x="256" y="152" text-anchor="end" fill="#FF9F0A" font-family="SF Mono, ui-monospace, monospace" font-size="11.5" font-weight="600">256-LUT Gamma</text>
+
+    <text x="20" y="180" fill="#9BA4B5" font-family="-apple-system, sans-serif" font-size="12">Architecture</text>
+    <text x="256" y="180" text-anchor="end" fill="#BF5AF2" font-family="SF Mono, ui-monospace, monospace" font-size="11.5" font-weight="600">Universal (arm64+x64)</text>
+  </g>
+</svg>

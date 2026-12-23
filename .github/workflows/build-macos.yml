@@ -1,0 +1,85 @@
+name: Build macOS Universal App & DMG
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable with Apple Silicon + Intel targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck and build frontend
+        run: npm run typecheck && npm run build
+
+      - name: Build Universal macOS .app and .dmg
+        env:
+          CINEXA_RELEASE_CHANNEL: stable
+        run: npx tauri build --target universal-apple-darwin
+
+      - name: Package release artifacts
+        run: |
+          mkdir -p release-artifacts
+          DMG_FILE=$(find src-tauri/target/universal-apple-darwin/release/bundle/dmg -name "*.dmg" | head -n 1)
+          cp "$DMG_FILE" "release-artifacts/CiNEXA-Studio-1.0.0-macOS-universal.dmg"
+          tar -czf "release-artifacts/CiNEXA-Studio-1.0.0-macOS-universal.app.tar.gz" \
+            -C "src-tauri/target/universal-apple-darwin/release/bundle/macos" "CiNEXA Studio.app"
+          ls -lh release-artifacts
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cinexa-studio-macos-universal
+          path: release-artifacts/*
+          if-no-files-found: error
+
+      - name: Publish macOS Universal DMG to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: CiNEXA Studio v1.0.0 (macOS Universal — Apple Silicon & Intel)
+          body: |
+            ## CiNEXA Studio — Walton CiNEXA A22i (WD215I09) for macOS
+
+            BetterDisplay-inspired native macOS display manager with **automatic Main Display promotion when connecting via USB-C Hub**, live CoreGraphics arrangement, HiDPI / 100Hz mode switching, and smooth LUT brightness + Eye-Care dimming.
+
+            ### Downloads
+            - **`CiNEXA-Studio-1.0.0-macOS-universal.dmg`** — Universal macOS disk image (Apple Silicon M1/M2/M3/M4 + Intel)
+            - **`CiNEXA-Studio-1.0.0-macOS-universal.app.tar.gz`** — Portable `.app` archive
+
+            > **First Launch Note (Unsigned Build):** Right-click `CiNEXA Studio.app` → **Open** (or run `xattr -cr "/Applications/CiNEXA Studio.app"`) if macOS Gatekeeper prompts on first launch.
+
+            *Made with love Roman*
+          files: release-artifacts/*
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

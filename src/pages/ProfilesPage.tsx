@@ -57,7 +57,7 @@ export const ProfilesPage: React.FC = () => {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0A84FF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2a96ff]"
+          className="inline-flex items-center gap-1.5 rounded-full bg-[#F5A524] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#f7b548]"
         >
           <Plus className="h-3.5 w-3.5" />
           <span>New Profile</span>
@@ -65,7 +65,7 @@ export const ProfilesPage: React.FC = () => {
       </div>
 
       {profiles.length === 0 ? (
-        <section className="mac-card p-10 text-center">
+        <section className="studio-surface p-10 text-center">
           <Bookmark className="mx-auto h-8 w-8 text-[#8E98AA]/50" />
           <div className="mt-3 text-sm font-semibold text-[#F5F7FA]">No Display Profiles Yet</div>
           <p className="mx-auto mt-1 max-w-md text-xs text-[#8E98AA]">
@@ -75,7 +75,7 @@ export const ProfilesPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {profiles.map((p) => (
-            <div key={p.id} className="mac-card flex flex-col justify-between p-5">
+            <div key={p.id} className="studio-surface flex flex-col justify-between p-5">
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -85,8 +85,8 @@ export const ProfilesPage: React.FC = () => {
                     </span>
                   </div>
                   {p.setAsMain && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#0A84FF]/15 px-2 py-0.5 text-[10px] font-semibold text-[#0A84FF]">
-                      <Star className="h-2.5 w-2.5 fill-[#0A84FF]" />
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#34D399]/15 px-2 py-0.5 text-[10px] font-semibold text-[#34D399]">
+                      <Star className="h-2.5 w-2.5 fill-[#34D399]" />
                       Main
                     </span>
                   )}
@@ -119,7 +119,7 @@ export const ProfilesPage: React.FC = () => {
                   onClick={() => {
                     if (selectedDisplay) void applyProfile(p.id, selectedDisplay.displayId);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A84FF] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2a96ff] disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F5A524] px-3 py-1.5 text-xs font-bold text-[#09090B] hover:bg-[#f7b548] disabled:opacity-40"
                 >
                   <Play className="h-3 w-3" />
                   <span>Apply</span>

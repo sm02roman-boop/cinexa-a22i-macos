@@ -34,8 +34,8 @@ export const DisplayModesPage: React.FC = () => {
             onClick={() => setHidpiOnly((v) => !v)}
             className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
               hidpiOnly
-                ? 'border-[#0A84FF] bg-[#0A84FF]/15 text-[#0A84FF]'
-                : 'border-white/10 bg-[#161A23] text-[#9BA4B5]'
+                ? 'border-[#F5A524] bg-[#F5A524]/15 text-[#F5A524]'
+                : 'border-white/10 bg-[#141519] text-[#8A8F98]'
             }`}
           >
             HiDPI Only
@@ -45,8 +45,8 @@ export const DisplayModesPage: React.FC = () => {
             onClick={() => setHighHzOnly((v) => !v)}
             className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
               highHzOnly
-                ? 'border-[#30D158] bg-[#30D158]/15 text-[#30D158]'
-                : 'border-white/10 bg-[#161A23] text-[#9BA4B5]'
+                ? 'border-[#34D399] bg-[#34D399]/15 text-[#34D399]'
+                : 'border-white/10 bg-[#141519] text-[#8A8F98]'
             }`}
           >
             75Hz – 100Hz+
@@ -54,7 +54,7 @@ export const DisplayModesPage: React.FC = () => {
         </div>
       </div>
 
-      <section className="mac-card p-5">
+      <section className="studio-surface p-5">
         {!selectedDisplay ? (
           <div className="flex flex-col items-center py-10 text-center">
             <MonitorCog className="h-8 w-8 text-[#8E98AA]/50" />

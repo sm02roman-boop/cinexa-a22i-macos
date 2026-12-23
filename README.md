@@ -35,6 +35,18 @@ When connecting an external monitor to a MacBook through a **USB-C Hub**, macOS 
 
 ---
 
+## Spatial Studio Interface
+
+Unlike conventional left-sidebar display utilities, **CiNEXA Studio** uses a **Matte Carbon Spatial Desk-First interface** with a centered floating capsule dock, live physical desk topology stage (Walton CiNEXA A22i + USB-C Hub link + MacBook Display), tactile camera-dial optical faders, and a floating bottom HUD strip:
+
+<div align="center">
+  <img src="./docs/assets/preview-spatial-stage.png" alt="CiNEXA Studio Spatial Desk Stage Interface" width="96%" />
+  <br />
+  <sub><b>Spatial Desk Stage</b> — Live monitor arrangement, USB-C Hub Auto-Main status, optical luminance/warmth faders, and floating quick-action HUD.</sub>
+</div>
+
+---
+
 ## USB-C Hub Auto Main Display
 
 1. Plug in your **USB-C Hub** connected to the **Walton CiNEXA A22i (`WD215I09`)**.

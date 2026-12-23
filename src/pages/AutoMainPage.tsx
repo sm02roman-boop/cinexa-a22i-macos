@@ -1,31 +1,18 @@
 import React from 'react';
-import {
-  CheckCircle2,
-  Clock,
-  LayoutTemplate,
-  Star,
-  Usb,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, Clock, Star, Usb, XCircle } from 'lucide-react';
 import { useDisplays } from '@/context/DisplayContext';
 import { AppleToggle } from '@/components/AppleToggle';
 import type { AutoMainMatchMode, ExternalPosition } from '@/types/display';
 
 const POSITIONS: Array<{ id: ExternalPosition; label: string; hint: string }> = [
-  { id: 'above', label: 'Above MacBook', hint: 'External sits over laptop screen' },
-  { id: 'left', label: 'Left of MacBook', hint: 'External on your left side' },
-  { id: 'right', label: 'Right of MacBook', hint: 'External on your right side' },
-  { id: 'below', label: 'Below MacBook', hint: 'External under laptop screen' },
+  { id: 'above', label: 'Above MacBook', hint: 'External sits above laptop' },
+  { id: 'left', label: 'Left of MacBook', hint: 'External to the left' },
+  { id: 'right', label: 'Right of MacBook', hint: 'External to the right' },
+  { id: 'below', label: 'Below MacBook', hint: 'External underneath' },
 ];
 
 export const AutoMainPage: React.FC = () => {
-  const {
-    displays,
-    autoMainRule,
-    eventLogs,
-    saveAutoMainRule,
-    promoteMain,
-  } = useDisplays();
+  const { displays, autoMainRule, eventLogs, saveAutoMainRule, promoteMain } = useDisplays();
 
   const patch = (partial: Partial<typeof autoMainRule>) => {
     void saveAutoMainRule({ ...autoMainRule, ...partial });
@@ -34,51 +21,38 @@ export const AutoMainPage: React.FC = () => {
   const externalDisplays = displays.filter((d) => !d.isBuiltin);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#F5F7FA]">
-          USB Hub Auto Main Display
-        </h1>
-        <p className="mt-1 text-xs text-[#8E98AA]">
-          Automatically promotes your Walton CiNEXA A22i (WD215I09) to macOS Main Display (Menu Bar + Dock) whenever your USB-C hub connects.
-        </p>
-      </div>
-
-      {/* Master Automation Rule Card */}
-      <section className="mac-card-hero p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#30D158]/15 text-[#30D158]">
-              <Usb className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-base font-semibold text-[#F5F7FA]">
-                Auto-Promote on USB Hub Connect
-              </div>
-              <div className="text-xs text-[#9BA4B5]">
-                Background CoreGraphics watcher detects external display hot-plug events and sets origin (0, 0) automatically.
-              </div>
-            </div>
+    <div className="space-y-5">
+      <section className="studio-surface flex flex-wrap items-center justify-between gap-4 p-5">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[#34D399]/30 bg-[#34D399]/12 text-[#34D399]">
+            <Usb className="h-5 w-5" />
           </div>
-          <AppleToggle
-            checked={autoMainRule.enabled}
-            onChange={(v) => patch({ enabled: v })}
-            label="Toggle Auto Main Display"
-          />
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight text-[#FAFAFA]">
+              USB-C Hub Auto Main Display
+            </h1>
+            <p className="text-xs text-[#8A8F98]">
+              Watches CoreGraphics topology and moves macOS Menu Bar + Dock to your Walton CiNEXA A22i automatically on plug-in.
+            </p>
+          </div>
         </div>
+        <AppleToggle
+          checked={autoMainRule.enabled}
+          onChange={(v) => patch({ enabled: v })}
+          label="Enable Auto Main Display"
+        />
       </section>
 
-      {/* Match Strategy + Settle Delay */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="mac-card p-5 space-y-4">
+        <section className="studio-surface space-y-4 p-5">
           <div>
-            <h2 className="text-sm font-semibold text-[#F5F7FA]">Display Matching Rule</h2>
-            <p className="text-xs text-[#8E98AA]">
-              Choose how CiNEXA Studio identifies your external display through a USB-C hub
+            <h2 className="text-sm font-semibold text-[#FAFAFA]">Display Match Strategy</h2>
+            <p className="text-xs text-[#8A8F98]">
+              How CiNEXA Studio identifies your external monitor when attached via USB-C hub
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#0C0E13] p-1">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.07] bg-[#0B0C0F] p-1">
             {(
               [
                 { id: 'model_keywords', label: 'Model Match' },
@@ -92,8 +66,8 @@ export const AutoMainPage: React.FC = () => {
                 onClick={() => patch({ matchMode: opt.id })}
                 className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
                   autoMainRule.matchMode === opt.id
-                    ? 'bg-[#0A84FF] text-white'
-                    : 'text-[#8E98AA] hover:text-white'
+                    ? 'bg-[#FAFAFA] text-[#09090B]'
+                    : 'text-[#8A8F98] hover:text-white'
                 }`}
               >
                 {opt.label}
@@ -103,50 +77,45 @@ export const AutoMainPage: React.FC = () => {
 
           {autoMainRule.matchMode === 'model_keywords' && (
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#9BA4B5]">
-                Target Model Keywords (comma-separated)
+              <label className="mb-1.5 block text-xs font-medium text-[#8A8F98]">
+                Target Model Keywords
               </label>
               <input
                 type="text"
                 value={autoMainRule.modelKeywords}
                 onChange={(e) => patch({ modelKeywords: e.target.value })}
-                className="h-9 w-full rounded-xl border border-white/10 bg-[#0C0E13] px-3 font-mono text-xs text-[#F5F7FA] outline-none focus:border-[#0A84FF]"
+                className="h-9 w-full rounded-xl border border-white/10 bg-[#0B0C0F] px-3 font-mono text-xs text-[#FAFAFA] outline-none focus:border-[#F5A524]"
               />
-              <p className="mt-1.5 text-[11px] text-[#8E98AA]">
-                Tip: If your USB-C hub hides the monitor name as &quot;Generic External Display&quot;, switch to <strong className="text-[#F5F7FA]">Any External</strong>.
+              <p className="mt-1.5 text-[11px] text-[#8A8F98]">
+                If your USB-C hub masks the monitor name, select <span className="text-[#FAFAFA]">Any External</span>.
               </p>
             </div>
           )}
 
           {autoMainRule.matchMode === 'pinned_display' && (
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#9BA4B5]">
-                Pinned External Display
-              </label>
-              <select
-                value={autoMainRule.pinnedDisplayId ?? ''}
-                onChange={(e) =>
-                  patch({ pinnedDisplayId: e.target.value ? Number(e.target.value) : null })
-                }
-                className="h-9 w-full rounded-xl border border-white/10 bg-[#0C0E13] px-3 text-xs text-[#F5F7FA]"
-              >
-                <option value="">Select connected external display...</option>
-                {externalDisplays.map((d) => (
-                  <option key={d.displayId} value={d.displayId}>
-                    {d.name} (ID {d.displayId})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={autoMainRule.pinnedDisplayId ?? ''}
+              onChange={(e) =>
+                patch({ pinnedDisplayId: e.target.value ? Number(e.target.value) : null })
+              }
+              className="h-9 w-full rounded-xl border border-white/10 bg-[#0B0C0F] px-3 text-xs text-[#FAFAFA]"
+            >
+              <option value="">Select attached external display...</option>
+              {externalDisplays.map((d) => (
+                <option key={d.displayId} value={d.displayId}>
+                  {d.name} (ID {d.displayId})
+                </option>
+              ))}
+            </select>
           )}
 
           <div className="border-t border-white/[0.07] pt-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-[#F5F7FA]">
-                <Clock className="h-3.5 w-3.5 text-[#0A84FF]" />
+              <span className="flex items-center gap-1.5 font-medium text-[#FAFAFA]">
+                <Clock className="h-3.5 w-3.5 text-[#F5A524]" />
                 USB-C Hub Settle Delay
               </span>
-              <span className="font-mono font-semibold text-[#0A84FF]">
+              <span className="font-mono font-bold text-[#F5A524]">
                 {autoMainRule.settleDelayMs} ms
               </span>
             </div>
@@ -157,26 +126,17 @@ export const AutoMainPage: React.FC = () => {
               step={100}
               value={autoMainRule.settleDelayMs}
               onChange={(e) => patch({ settleDelayMs: Number(e.target.value) })}
-              className="mt-2.5 w-full accent-[#0A84FF]"
+              className="mt-2.5 w-full accent-[#F5A524]"
             />
-            <p className="mt-1 text-[11px] text-[#8E98AA]">
-              Waits briefly after USB-C hub attachment so HDMI/DisplayPort link training completes before moving the menu bar.
-            </p>
           </div>
         </section>
 
-        {/* Relative Screen Alignment Picker */}
-        <section className="mac-card p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-[#F5F7FA]">
-                Relative Desk Alignment
-              </h2>
-              <p className="text-xs text-[#8E98AA]">
-                Where your CiNEXA A22i sits relative to your MacBook screen
-              </p>
-            </div>
-            <LayoutTemplate className="h-4 w-4 text-[#0A84FF]" />
+        <section className="studio-surface space-y-4 p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-[#FAFAFA]">Desk Geometry Alignment</h2>
+            <p className="text-xs text-[#8A8F98]">
+              Origin (0, 0) moves to CiNEXA A22i; MacBook aligns cleanly without overlap
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -187,71 +147,58 @@ export const AutoMainPage: React.FC = () => {
                   key={pos.id}
                   type="button"
                   onClick={() => patch({ externalPosition: pos.id })}
-                  className={`rounded-xl border p-3 text-left transition-all ${
+                  className={`rounded-xl border p-3.5 text-left transition-all ${
                     active
-                      ? 'border-[#0A84FF] bg-[#0A84FF]/15 text-white'
-                      : 'border-white/10 bg-[#0C0E13]/80 text-[#9BA4B5] hover:border-white/25 hover:text-white'
+                      ? 'border-[#F5A524] bg-[#F5A524]/12 text-[#FAFAFA]'
+                      : 'border-white/[0.08] bg-[#0B0C0F] text-[#8A8F98] hover:border-white/20 hover:text-white'
                   }`}
                 >
                   <div className="text-xs font-semibold">{pos.label}</div>
-                  <div className="mt-0.5 text-[11px] opacity-80">{pos.hint}</div>
+                  <div className="mt-0.5 text-[11px] opacity-75">{pos.hint}</div>
                 </button>
               );
             })}
           </div>
 
           {externalDisplays.length > 0 && (
-            <div className="border-t border-white/[0.07] pt-3">
-              <button
-                type="button"
-                onClick={() =>
-                  void promoteMain(externalDisplays[0].displayId, autoMainRule.externalPosition)
-                }
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A84FF] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#2a96ff]"
-              >
-                <Star className="h-3.5 w-3.5 fill-white" />
-                <span>Apply Now to {externalDisplays[0].name}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() =>
+                void promoteMain(externalDisplays[0].displayId, autoMainRule.externalPosition)
+              }
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#F5A524] py-2.5 text-xs font-bold text-[#09090B] hover:bg-[#f7b548]"
+            >
+              <Star className="h-3.5 w-3.5 fill-[#09090B]" />
+              <span>Promote {externalDisplays[0].name} Now</span>
+            </button>
           )}
         </section>
       </div>
 
-      {/* Live USB Hub Event Timeline */}
-      <section className="mac-card p-5">
-        <h2 className="text-sm font-semibold text-[#F5F7FA]">Recent USB Hub &amp; Main Display Events</h2>
-        <p className="mt-0.5 text-xs text-[#8E98AA]">
-          Live log of hot-plug detections and CoreGraphics origin promotions
-        </p>
-
-        <div className="mt-4 space-y-2">
-          {eventLogs.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-white/10 bg-[#0C0E13]/70 py-6 text-center text-xs text-[#8E98AA]">
-              No USB hub events logged yet.
-            </div>
-          ) : (
-            eventLogs.slice(0, 8).map((ev) => (
-              <div
-                key={ev.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#0C0E13]/80 px-3.5 py-2.5 text-xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  {ev.success ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#30D158]" />
-                  ) : (
-                    <XCircle className="h-4 w-4 shrink-0 text-[#FF9F0A]" />
-                  )}
-                  <div>
-                    <div className="font-medium text-[#F5F7FA]">{ev.summary}</div>
-                    {ev.detail && <div className="text-[11px] text-[#8E98AA]">{ev.detail}</div>}
-                  </div>
+      <section className="studio-surface p-5">
+        <h2 className="text-sm font-semibold text-[#FAFAFA]">Hot-Plug Event Timeline</h2>
+        <div className="mt-3 space-y-2">
+          {eventLogs.slice(0, 8).map((ev) => (
+            <div
+              key={ev.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#0B0C0F] px-3.5 py-2.5 text-xs"
+            >
+              <div className="flex items-center gap-2.5">
+                {ev.success ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-[#34D399]" />
+                ) : (
+                  <XCircle className="h-4 w-4 shrink-0 text-[#F5A524]" />
+                )}
+                <div>
+                  <div className="font-medium text-[#FAFAFA]">{ev.summary}</div>
+                  {ev.detail && <div className="text-[11px] text-[#8A8F98]">{ev.detail}</div>}
                 </div>
-                <span className="font-mono text-[10px] text-[#8E98AA]">
-                  {new Date(ev.timestamp).toLocaleTimeString()}
-                </span>
               </div>
-            ))
-          )}
+              <span className="font-mono text-[10px] text-[#8A8F98]">
+                {new Date(ev.timestamp).toLocaleTimeString()}
+              </span>
+            </div>
+          ))}
         </div>
       </section>
     </div>

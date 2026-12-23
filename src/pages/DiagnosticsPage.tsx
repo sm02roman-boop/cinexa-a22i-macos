@@ -29,15 +29,15 @@ export const DiagnosticsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => void refreshDisplays()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#161A23] px-3 py-2 text-xs font-medium text-[#F5F7FA]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#141519] px-3 py-2 text-xs font-medium text-[#FAFAFA]"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-[#0A84FF]" />
+            <RefreshCw className="h-3.5 w-3.5 text-[#F5A524]" />
             <span>Rescan</span>
           </button>
           <button
             type="button"
             onClick={() => void handleExport()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0A84FF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2a96ff]"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#F5A524] px-3.5 py-2 text-xs font-bold text-[#09090B] hover:bg-[#f7b548]"
           >
             <Download className="h-3.5 w-3.5" />
             <span>Export JSON</span>
@@ -45,7 +45,7 @@ export const DiagnosticsPage: React.FC = () => {
         </div>
       </div>
 
-      <section className="mac-card p-5">
+      <section className="studio-surface p-5">
         <h2 className="text-sm font-semibold text-[#F5F7FA]">Active CoreGraphics Display Table</h2>
         {displays.length === 0 ? (
           <p className="mt-3 text-xs text-[#8E98AA]">
@@ -95,7 +95,7 @@ export const DiagnosticsPage: React.FC = () => {
         )}
       </section>
 
-      <section className="mac-card p-5">
+      <section className="studio-surface p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-[#F5F7FA]">
             Event Audit Log ({eventLogs.length})

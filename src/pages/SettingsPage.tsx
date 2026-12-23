@@ -19,7 +19,7 @@ export const SettingsPage: React.FC = () => {
         </p>
       </div>
 
-      <section className="mac-card divide-y divide-white/[0.07] p-5">
+      <section className="studio-surface divide-y divide-white/[0.07] p-5">
         <div className="flex items-center justify-between gap-4 py-3 first:pt-0">
           <div>
             <div className="text-sm font-medium text-[#F5F7FA]">Launch at macOS Login</div>

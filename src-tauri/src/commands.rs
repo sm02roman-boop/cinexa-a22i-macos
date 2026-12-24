@@ -2,7 +2,7 @@ use crate::ddc::{
     execute_validated_vcp_write, probe_external_vcp_features, read_vcp, transport_name,
 };
 use crate::macos::{
-    apply_gamma_brightness_and_warmth, enumerate_displays, restore_colorsync_gamma,
+    apply_optical_lut, enumerate_displays, restore_colorsync_gamma,
     set_display_mirroring, set_display_mode, set_main_display,
 };
 use crate::mccs::format_hex;
@@ -11,7 +11,7 @@ use crate::models::{
     DiagnosticSnapshot, DisplayProfile, ExternalPosition, HubEventLog, MacDisplay,
     ProfileApplyReport, ProfileApplyStep, VcpFeature, VcpWriteResponse,
 };
-use crate::storage::{sync_macos_launch_agent, Storage};
+use crate::storage::{default_wd215i09_profiles, sync_macos_launch_agent, Storage};
 use chrono::Utc;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -27,6 +27,8 @@ pub struct SharedState {
     pub logs: Mutex<Vec<HubEventLog>>,
     pub soft_brightness: Mutex<HashMap<u32, u8>>,
     pub soft_warmth: Mutex<HashMap<u32, u8>>,
+    pub soft_gamma: Mutex<HashMap<u32, f32>>,
+    pub soft_black_level: Mutex<HashMap<u32, i8>>,
     pub cached_ddc: Mutex<Option<(bool, Vec<VcpFeature>)>>,
 }
 
@@ -120,17 +122,11 @@ fn hydrate_ddc_into_displays(
 
 /// Fast CoreGraphics-only topology refresh (zero I²C bus traffic — safe for 1.2s background watcher).
 pub fn refresh_topology_only(state: &SharedState) -> Vec<MacDisplay> {
-    let b = state
-        .soft_brightness
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
-    let w = state
-        .soft_warmth
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
-    let mut detected = enumerate_displays(&b, &w);
+    let b = state.soft_brightness.lock().map(|g| g.clone()).unwrap_or_default();
+    let w = state.soft_warmth.lock().map(|g| g.clone()).unwrap_or_default();
+    let gm = state.soft_gamma.lock().map(|g| g.clone()).unwrap_or_default();
+    let bl = state.soft_black_level.lock().map(|g| g.clone()).unwrap_or_default();
+    let mut detected = enumerate_displays(&b, &w, &gm, &bl);
     let cached = state.cached_ddc.lock().ok().and_then(|g| g.clone());
     hydrate_ddc_into_displays(&mut detected, cached);
 
@@ -142,17 +138,11 @@ pub fn refresh_topology_only(state: &SharedState) -> Vec<MacDisplay> {
 
 /// Full hardware refresh: CoreGraphics topology + fresh Apple Silicon IOAVService I²C VCP probe.
 pub fn refresh_displays_inner(state: &SharedState) -> Vec<MacDisplay> {
-    let b = state
-        .soft_brightness
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
-    let w = state
-        .soft_warmth
-        .lock()
-        .map(|g| g.clone())
-        .unwrap_or_default();
-    let mut detected = enumerate_displays(&b, &w);
+    let b = state.soft_brightness.lock().map(|g| g.clone()).unwrap_or_default();
+    let w = state.soft_warmth.lock().map(|g| g.clone()).unwrap_or_default();
+    let gm = state.soft_gamma.lock().map(|g| g.clone()).unwrap_or_default();
+    let bl = state.soft_black_level.lock().map(|g| g.clone()).unwrap_or_default();
+    let mut detected = enumerate_displays(&b, &w, &gm, &bl);
 
     let has_external = detected.iter().any(|d| !d.is_builtin);
     let probed = if has_external {
@@ -291,10 +281,33 @@ pub fn set_display_brightness_warmth(
     display_id: u32,
     brightness_percent: u8,
     warmth_percent: u8,
+    gamma_lut: Option<f32>,
+    black_level_lut: Option<i8>,
     state: State<'_, Arc<SharedState>>,
 ) -> Result<Vec<MacDisplay>, String> {
     let b = brightness_percent.clamp(15, 100);
     let w = warmth_percent.clamp(0, 100);
+    let g = gamma_lut
+        .unwrap_or_else(|| {
+            state
+                .soft_gamma
+                .lock()
+                .ok()
+                .and_then(|m| m.get(&display_id).copied())
+                .unwrap_or(1.0)
+        })
+        .clamp(0.60, 2.20);
+    let bl = black_level_lut
+        .unwrap_or_else(|| {
+            state
+                .soft_black_level
+                .lock()
+                .ok()
+                .and_then(|m| m.get(&display_id).copied())
+                .unwrap_or(0)
+        })
+        .clamp(-25, 25);
+
     let prefer_ddc = state
         .preferences
         .lock()
@@ -313,9 +326,8 @@ pub fn set_display_brightness_warmth(
         }
     }
 
-    // Apply CoreGraphics LUT: full luminance if software-only, or pure Eye-Care warmth if hardware DDC set brightness
     let lut_brightness = if used_hw_ddc { 100 } else { b };
-    apply_gamma_brightness_and_warmth(display_id, lut_brightness, w)?;
+    apply_optical_lut(display_id, lut_brightness, w, g, bl)?;
 
     if let Ok(mut guard) = state.soft_brightness.lock() {
         guard.insert(display_id, b);
@@ -323,8 +335,13 @@ pub fn set_display_brightness_warmth(
     if let Ok(mut guard) = state.soft_warmth.lock() {
         guard.insert(display_id, w);
     }
+    if let Ok(mut guard) = state.soft_gamma.lock() {
+        guard.insert(display_id, g);
+    }
+    if let Ok(mut guard) = state.soft_black_level.lock() {
+        guard.insert(display_id, bl);
+    }
 
-    // Keep cached_ddc synchronized without re-probing all 22 registers on every slider drag!
     if used_hw_ddc {
         if let Ok(mut c) = state.cached_ddc.lock() {
             if let Some((_, ref mut feats)) = *c {
@@ -489,6 +506,12 @@ pub fn reset_all_color_tables(
     if let Ok(mut guard) = state.soft_warmth.lock() {
         guard.clear();
     }
+    if let Ok(mut guard) = state.soft_gamma.lock() {
+        guard.clear();
+    }
+    if let Ok(mut guard) = state.soft_black_level.lock() {
+        guard.clear();
+    }
     push_event(
         &state.logs,
         "gamma_reset",
@@ -565,6 +588,24 @@ pub fn save_profile(
     }
     state.storage.save_profiles(&guard)?;
     Ok(profile)
+}
+
+#[tauri::command]
+pub fn restore_default_profiles(
+    state: State<'_, Arc<SharedState>>,
+) -> Result<Vec<DisplayProfile>, String> {
+    let defaults = default_wd215i09_profiles();
+    let mut guard = state
+        .profiles
+        .lock()
+        .map_err(|_| "Lock poisoned".to_string())?;
+    for preset in defaults {
+        if !guard.iter().any(|p| p.id == preset.id) {
+            guard.push(preset);
+        }
+    }
+    state.storage.save_profiles(&guard)?;
+    Ok(guard.clone())
 }
 
 #[tauri::command]
@@ -647,10 +688,12 @@ pub fn apply_profile_inner(
         }
     }
 
-    match apply_gamma_brightness_and_warmth(
+    match apply_optical_lut(
         display_id,
         profile.brightness_percent,
         profile.warmth_percent,
+        1.0,
+        0,
     ) {
         Ok(()) => {
             if let Ok(mut guard) = state.soft_brightness.lock() {

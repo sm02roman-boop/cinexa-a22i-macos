@@ -108,6 +108,8 @@ export interface MacDisplay {
   brightnessPercent: number;
   contrastPercent: number | null;
   warmthPercent: number;
+  gammaLut: number;
+  blackLevelLut: number;
   volumePercent: number | null;
   muted: boolean | null;
   availableModes: DisplayModeItem[];

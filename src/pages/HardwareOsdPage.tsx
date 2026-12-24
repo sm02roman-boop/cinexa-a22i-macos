@@ -37,6 +37,7 @@ export const HardwareOsdPage: React.FC = () => {
     readVcp,
     writeVcp,
     revertVcp,
+    setBrightnessWarmth,
     runDdcProbe,
   } = useDisplays();
 
@@ -334,18 +335,77 @@ export const HardwareOsdPage: React.FC = () => {
             </section>
           </div>
 
-          {/* Picture Hardware Sliders */}
+          {/* Picture Hardware + Hybrid GPU LUT Sliders */}
           <section className="studio-surface p-5">
-            <h2 className="mb-4 text-sm font-semibold text-[#FAFAFA]">
-              Hardware Picture Registers (MCCS)
-            </h2>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#FAFAFA]">
+                Picture Controls (Hardware DDC/CI + GPU LUT)
+              </h2>
+              <span className="font-mono text-[10px] text-[#8A8F98]">
+                Auto-switches to macOS 256-LUT when firmware omits VCP 0x72 / 0x92
+              </span>
+            </div>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {renderHardwareSlider(0x10, 'Hardware Backlight Brightness', 'Panel LED backlight level', 'chalk')}
               {renderHardwareSlider(0x12, 'Hardware Contrast', 'White peak vs black floor ratio', 'amber')}
               {renderHardwareSlider(0x87, 'Sharpness', 'Edge enhancement filter', 'amber')}
-              {renderHardwareSlider(0x92, 'Black Level', 'Shadow tone floor', 'chalk')}
-              {renderHardwareSlider(0x72, 'Hardware Gamma', 'Electro-optical transfer curve', 'amber')}
-              {renderHardwareSlider(0x8a, 'Color Saturation', 'Chromatic saturation gain', 'mint')}
+
+              {byCode(0x72)?.writeStatus === 'supported' ? (
+                renderHardwareSlider(0x72, 'Hardware Gamma', 'Electro-optical transfer curve', 'amber')
+              ) : (
+                <OpticalScrubber
+                  label="Gamma Curve (GPU 256-LUT)"
+                  caption="Live macOS CoreGraphics LUT gamma (monitor firmware omits VCP 0x72)"
+                  value={Math.round((target?.gammaLut ?? 1.0) * 100)}
+                  min={60}
+                  max={220}
+                  unit="%"
+                  accent="amber"
+                  disabled={!target}
+                  icon={<Sliders className="h-4 w-4 text-[#F5A524]" />}
+                  onCommit={(val) => {
+                    if (target) {
+                      void setBrightnessWarmth(
+                        target.displayId,
+                        target.brightnessPercent,
+                        target.warmthPercent,
+                        val / 100,
+                        target.blackLevelLut,
+                      );
+                    }
+                  }}
+                />
+              )}
+
+              {byCode(0x92)?.writeStatus === 'supported' ? (
+                renderHardwareSlider(0x92, 'Black Level', 'Shadow tone floor', 'chalk')
+              ) : (
+                <OpticalScrubber
+                  label="Black Level / Shadow Lift (GPU 256-LUT)"
+                  caption="Live macOS shadow floor adjustment (monitor firmware omits VCP 0x92)"
+                  value={target?.blackLevelLut ?? 0}
+                  min={-25}
+                  max={25}
+                  unit="%"
+                  accent="mint"
+                  disabled={!target}
+                  icon={<Sliders className="h-4 w-4 text-[#34D399]" />}
+                  onCommit={(val) => {
+                    if (target) {
+                      void setBrightnessWarmth(
+                        target.displayId,
+                        target.brightnessPercent,
+                        target.warmthPercent,
+                        target.gammaLut,
+                        val,
+                      );
+                    }
+                  }}
+                />
+              )}
+
+              {byCode(0x8a)?.writeStatus === 'supported' &&
+                renderHardwareSlider(0x8a, 'Color Saturation', 'Chromatic saturation gain', 'mint')}
             </div>
           </section>
         </div>

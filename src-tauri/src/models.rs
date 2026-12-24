@@ -159,6 +159,8 @@ pub struct MacDisplay {
     pub brightness_percent: u8,
     pub contrast_percent: Option<u8>,
     pub warmth_percent: u8,
+    pub gamma_lut: f32,
+    pub black_level_lut: i8,
     pub volume_percent: Option<u8>,
     pub muted: Option<bool>,
     pub available_modes: Vec<DisplayModeItem>,

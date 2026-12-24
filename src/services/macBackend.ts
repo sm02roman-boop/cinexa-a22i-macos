@@ -18,6 +18,141 @@ const RULE_KEY = 'cinexa_studio.auto_main_rule.v1';
 const PREFS_KEY = 'cinexa_studio.preferences.v1';
 const PROFILES_KEY = 'cinexa_studio.profiles.v1';
 
+export const DEFAULT_PROFILES: DisplayProfile[] = [
+  {
+    id: 'preset-studio-desk',
+    name: 'Studio Desk · 100Hz',
+    description: 'Balanced daytime calibration for everyday macOS productivity on CiNEXA A22i.',
+    badge: 'Desk',
+    targetWidth: 1920,
+    targetHeight: 1080,
+    targetRefreshHz: 100,
+    preferHidpi: false,
+    brightnessPercent: 85,
+    warmthPercent: 10,
+    volumePercent: 50,
+    setAsMain: true,
+    vcpSettings: [
+      { code: 0x10, hexCode: '0x10', name: 'Brightness', value: 85 },
+      { code: 0x12, hexCode: '0x12', name: 'Contrast', value: 52 },
+      { code: 0x14, hexCode: '0x14', name: 'Color Preset', value: 0x05 },
+      { code: 0x87, hexCode: '0x87', name: 'Sharpness', value: 2 },
+      { code: 0x62, hexCode: '0x62', name: 'Volume', value: 50 },
+    ],
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'preset-deep-coding',
+    name: 'Deep Coding · Eye-Care',
+    description: 'Crisp text sharpness with warm Low Blue Light tuning for long IDE sessions.',
+    badge: 'Coding',
+    targetWidth: 1920,
+    targetHeight: 1080,
+    targetRefreshHz: 100,
+    preferHidpi: false,
+    brightnessPercent: 68,
+    warmthPercent: 32,
+    volumePercent: 35,
+    setAsMain: true,
+    vcpSettings: [
+      { code: 0x10, hexCode: '0x10', name: 'Brightness', value: 68 },
+      { code: 0x12, hexCode: '0x12', name: 'Contrast', value: 50 },
+      { code: 0x14, hexCode: '0x14', name: 'Color Preset', value: 0x04 },
+      { code: 0x87, hexCode: '0x87', name: 'Sharpness', value: 3 },
+      { code: 0x62, hexCode: '0x62', name: 'Volume', value: 35 },
+    ],
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'preset-competitive-gaming',
+    name: 'Competitive Gaming · 100Hz',
+    description: 'High luminance, punchy contrast, native white point, and crisp edge clarity.',
+    badge: 'Gaming',
+    targetWidth: 1920,
+    targetHeight: 1080,
+    targetRefreshHz: 100,
+    preferHidpi: false,
+    brightnessPercent: 96,
+    warmthPercent: 0,
+    volumePercent: 75,
+    setAsMain: true,
+    vcpSettings: [
+      { code: 0x10, hexCode: '0x10', name: 'Brightness', value: 96 },
+      { code: 0x12, hexCode: '0x12', name: 'Contrast', value: 62 },
+      { code: 0x14, hexCode: '0x14', name: 'Color Preset', value: 0x02 },
+      { code: 0x87, hexCode: '0x87', name: 'Sharpness', value: 3 },
+      { code: 0x62, hexCode: '0x62', name: 'Volume', value: 75 },
+    ],
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'preset-cinema-media',
+    name: 'Cinema & Media',
+    description: 'Rich sRGB color accuracy, deeper contrast, and boosted 2W×2 speaker audio.',
+    badge: 'Media',
+    targetWidth: 1920,
+    targetHeight: 1080,
+    targetRefreshHz: 100,
+    preferHidpi: false,
+    brightnessPercent: 80,
+    warmthPercent: 18,
+    volumePercent: 85,
+    setAsMain: true,
+    vcpSettings: [
+      { code: 0x10, hexCode: '0x10', name: 'Brightness', value: 80 },
+      { code: 0x12, hexCode: '0x12', name: 'Contrast', value: 60 },
+      { code: 0x14, hexCode: '0x14', name: 'Color Preset', value: 0x01 },
+      { code: 0x87, hexCode: '0x87', name: 'Sharpness', value: 2 },
+      { code: 0x62, hexCode: '0x62', name: 'Volume', value: 85 },
+    ],
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'preset-reading-docs',
+    name: 'Reading & Docs',
+    description: 'Paper-like gentle luminance with warm Eye-Care spectrum to minimize eye strain.',
+    badge: 'Reading',
+    targetWidth: 1920,
+    targetHeight: 1080,
+    targetRefreshHz: 100,
+    preferHidpi: false,
+    brightnessPercent: 58,
+    warmthPercent: 48,
+    volumePercent: 25,
+    setAsMain: true,
+    vcpSettings: [
+      { code: 0x10, hexCode: '0x10', name: 'Brightness', value: 58 },
+      { code: 0x12, hexCode: '0x12', name: 'Contrast', value: 46 },
+      { code: 0x14, hexCode: '0x14', name: 'Color Preset', value: 0x04 },
+      { code: 0x87, hexCode: '0x87', name: 'Sharpness', value: 2 },
+      { code: 0x62, hexCode: '0x62', name: 'Volume', value: 25 },
+    ],
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'preset-midnight-darkroom',
+    name: 'Midnight Darkroom',
+    description: 'Ultra-low glare dimming and strong amber warmth for late-night room use.',
+    badge: 'Night',
+    targetWidth: 1920,
+    targetHeight: 1080,
+    targetRefreshHz: 100,
+    preferHidpi: false,
+    brightnessPercent: 35,
+    warmthPercent: 62,
+    volumePercent: 20,
+    setAsMain: true,
+    vcpSettings: [
+      { code: 0x10, hexCode: '0x10', name: 'Brightness', value: 35 },
+      { code: 0x12, hexCode: '0x12', name: 'Contrast', value: 44 },
+      { code: 0x14, hexCode: '0x14', name: 'Color Preset', value: 0x04 },
+      { code: 0x87, hexCode: '0x87', name: 'Sharpness', value: 2 },
+      { code: 0x62, hexCode: '0x62', name: 'Volume', value: 20 },
+    ],
+    updatedAt: new Date().toISOString(),
+  },
+];
+
 export const DEFAULT_RULE: AutoMainRule = {
   enabled: true,
   matchMode: 'model_keywords',
@@ -126,12 +261,16 @@ export const macBackend = {
     displayId: number,
     brightnessPercent: number,
     warmthPercent: number,
+    gammaLut?: number,
+    blackLevelLut?: number,
   ): Promise<MacDisplay[]> {
     if (isTauriMacRuntime()) {
       return invoke<MacDisplay[]>('set_display_brightness_warmth', {
         displayId,
         brightnessPercent,
         warmthPercent,
+        gammaLut,
+        blackLevelLut,
       });
     }
     throw new Error('Brightness & Eye-Care LUT control requires the native macOS runtime.');
@@ -223,10 +362,25 @@ export const macBackend = {
     }
     try {
       const raw = localStorage.getItem(PROFILES_KEY);
-      return raw ? (JSON.parse(raw) as DisplayProfile[]) : [];
+      if (!raw) return [...DEFAULT_PROFILES];
+      const parsed = JSON.parse(raw) as DisplayProfile[];
+      return parsed.length > 0 ? parsed : [...DEFAULT_PROFILES];
     } catch {
-      return [];
+      return [...DEFAULT_PROFILES];
     }
+  },
+
+  async restoreDefaultProfiles(): Promise<DisplayProfile[]> {
+    if (isTauriMacRuntime()) {
+      return invoke<DisplayProfile[]>('restore_default_profiles');
+    }
+    const existing = await this.listProfiles();
+    const merged = [...existing];
+    for (const preset of DEFAULT_PROFILES) {
+      if (!merged.some((p) => p.id === preset.id)) merged.push(preset);
+    }
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(merged));
+    return merged;
   },
 
   async saveProfile(profile: DisplayProfile): Promise<DisplayProfile> {

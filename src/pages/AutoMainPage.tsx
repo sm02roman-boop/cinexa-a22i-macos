@@ -12,7 +12,8 @@ const POSITIONS: Array<{ id: ExternalPosition; label: string; hint: string }> = 
 ];
 
 export const AutoMainPage: React.FC = () => {
-  const { displays, autoMainRule, eventLogs, saveAutoMainRule, promoteMain } = useDisplays();
+  const { displays, profiles, autoMainRule, eventLogs, saveAutoMainRule, promoteMain } =
+    useDisplays();
 
   const patch = (partial: Partial<typeof autoMainRule>) => {
     void saveAutoMainRule({ ...autoMainRule, ...partial });
@@ -159,6 +160,26 @@ export const AutoMainPage: React.FC = () => {
                 onChange={(v) => patch({ configurationProtection: v })}
                 label="Configuration Protection"
               />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-[#8A8F98]">
+                Auto-Apply Profile on USB-C Hub Connect
+              </label>
+              <select
+                value={autoMainRule.applyProfileOnConnect ?? ''}
+                onChange={(e) =>
+                  patch({ applyProfileOnConnect: e.target.value ? e.target.value : null })
+                }
+                className="h-9 w-full rounded-xl border border-white/10 bg-[#0B0C0F] px-3 text-xs text-[#FAFAFA]"
+              >
+                <option value="">None (Promote Main Display only)</option>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.badge})
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </section>

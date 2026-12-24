@@ -51,7 +51,13 @@ interface DisplayContextValue {
     refreshHz: number,
     preferHidpi: boolean,
   ) => Promise<void>;
-  setBrightnessWarmth: (displayId: number, brightness: number, warmth: number) => Promise<void>;
+  setBrightnessWarmth: (
+    displayId: number,
+    brightness: number,
+    warmth: number,
+    gammaLut?: number,
+    blackLevelLut?: number,
+  ) => Promise<void>;
   readVcp: (displayId: number, code: number) => Promise<void>;
   writeVcp: (displayId: number, code: number, value: number) => Promise<VcpWriteResponse | null>;
   revertVcp: (displayId: number, code: number) => Promise<void>;
@@ -59,6 +65,7 @@ interface DisplayContextValue {
   resetColorTables: () => Promise<void>;
   saveAutoMainRule: (rule: AutoMainRule) => Promise<void>;
   saveProfile: (profile: DisplayProfile) => Promise<void>;
+  restoreDefaultProfiles: () => Promise<void>;
   deleteProfile: (id: string) => Promise<void>;
   applyProfile: (profileId: string, displayId: number) => Promise<ProfileApplyReport | null>;
   savePreferences: (prefs: AppPreferences) => Promise<void>;
@@ -242,9 +249,21 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
 
   const setBrightnessWarmth = useCallback(
-    async (displayId: number, brightness: number, warmth: number) => {
+    async (
+      displayId: number,
+      brightness: number,
+      warmth: number,
+      gammaLut?: number,
+      blackLevelLut?: number,
+    ) => {
       try {
-        const next = await macBackend.setBrightnessAndWarmth(displayId, brightness, warmth);
+        const next = await macBackend.setBrightnessAndWarmth(
+          displayId,
+          brightness,
+          warmth,
+          gammaLut,
+          blackLevelLut,
+        );
         setDisplays(next);
       } catch (err) {
         notify('error', 'Optics Update Failed', err instanceof Error ? err.message : String(err));
@@ -372,6 +391,12 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [notify],
   );
 
+  const restoreDefaultProfiles = useCallback(async () => {
+    const next = await macBackend.restoreDefaultProfiles();
+    setProfiles(next);
+    notify('success', 'Presets Restored', 'Loaded built-in Walton CiNEXA A22i profile presets.');
+  }, [notify]);
+
   const deleteProfile = useCallback(
     async (id: string) => {
       await macBackend.deleteProfile(id);
@@ -452,6 +477,7 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         resetColorTables,
         saveAutoMainRule,
         saveProfile,
+        restoreDefaultProfiles,
         deleteProfile,
         applyProfile,
         savePreferences,

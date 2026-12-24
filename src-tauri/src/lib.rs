@@ -170,6 +170,8 @@ pub fn run() {
                 logs: Mutex::new(Vec::new()),
                 soft_brightness: Mutex::new(HashMap::new()),
                 soft_warmth: Mutex::new(HashMap::new()),
+                soft_gamma: Mutex::new(HashMap::new()),
+                soft_black_level: Mutex::new(HashMap::new()),
                 cached_ddc: Mutex::new(None),
             });
 
@@ -281,6 +283,7 @@ pub fn run() {
             commands::update_auto_main_rule,
             commands::list_profiles,
             commands::save_profile,
+            commands::restore_default_profiles,
             commands::delete_profile,
             commands::apply_profile,
             commands::get_preferences,

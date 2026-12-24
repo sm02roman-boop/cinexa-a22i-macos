@@ -179,6 +179,8 @@ mod native {
     pub fn enumerate_displays(
         soft_brightness: &HashMap<u32, u8>,
         soft_warmth: &HashMap<u32, u8>,
+        soft_gamma: &HashMap<u32, f32>,
+        soft_black_level: &HashMap<u32, i8>,
     ) -> Vec<MacDisplay> {
         let mut ids = [0u32; 16];
         let mut count: u32 = 0;
@@ -315,6 +317,8 @@ mod native {
 
                 let brightness = *soft_brightness.get(&id).unwrap_or(&100);
                 let warmth = *soft_warmth.get(&id).unwrap_or(&0);
+                let gamma_lut = *soft_gamma.get(&id).unwrap_or(&1.0);
+                let black_level_lut = *soft_black_level.get(&id).unwrap_or(&0);
 
                 displays.push(MacDisplay {
                     display_id: id,
@@ -356,6 +360,8 @@ mod native {
                     brightness_percent: brightness,
                     contrast_percent: None,
                     warmth_percent: warmth,
+                    gamma_lut,
+                    black_level_lut,
                     volume_percent: None,
                     muted: None,
                     available_modes: modes,
@@ -538,18 +544,22 @@ mod native {
         ))
     }
 
-    /// BetterDisplay-style smooth CoreGraphics gamma table dimming + Low-Blue-Light Eye Care warmth.
-    /// Works reliably over USB-C hubs even when hardware I2C DDC/CI is stripped by the hub.
-    pub fn apply_gamma_brightness_and_warmth(
+    /// BetterDisplay-style 256-entry CoreGraphics RGB LUT:
+    /// Combines Software Brightness Dimming, Low-Blue-Light Warmth, Gamma Curve (0.60..2.20),
+    /// and Shadow/Black-Level Lift (-25..+25) directly on GPU hardware LUT (zero CPU cost).
+    pub fn apply_optical_lut(
         display_id: u32,
         brightness_percent: u8,
         warmth_percent: u8,
+        gamma: f32,
+        black_level: i8,
     ) -> Result<(), String> {
         const TABLE_SIZE: usize = 256;
         let b = (brightness_percent.clamp(15, 100) as f32) / 100.0;
         let w = (warmth_percent.clamp(0, 100) as f32) / 100.0;
+        let g_exp = 1.0 / gamma.clamp(0.60, 2.20);
+        let bl_shift = (black_level.clamp(-25, 25) as f32) / 100.0;
 
-        // Warmth reduces blue channel & gently softens green (CiNEXA Eye-Care Low Blue Light curve)
         let r_scale = b;
         let g_scale = b * (1.0 - 0.14 * w);
         let b_scale = b * (1.0 - 0.42 * w);
@@ -560,9 +570,16 @@ mod native {
 
         for i in 0..TABLE_SIZE {
             let linear = i as f32 / (TABLE_SIZE - 1) as f32;
-            red[i] = (linear * r_scale).clamp(0.0, 1.0);
-            green[i] = (linear * g_scale).clamp(0.0, 1.0);
-            blue[i] = (linear * b_scale).clamp(0.0, 1.0);
+            // Apply gamma transfer curve + smooth shadow/black-level toe lift
+            let curved = linear.powf(g_exp);
+            let toned = if bl_shift >= 0.0 {
+                (curved * (1.0 - bl_shift) + bl_shift).clamp(0.0, 1.0)
+            } else {
+                ((curved + bl_shift) / (1.0 + bl_shift).max(0.1)).clamp(0.0, 1.0)
+            };
+            red[i] = (toned * r_scale).clamp(0.0, 1.0);
+            green[i] = (toned * g_scale).clamp(0.0, 1.0);
+            blue[i] = (toned * b_scale).clamp(0.0, 1.0);
         }
 
         unsafe {
@@ -624,6 +641,8 @@ mod native {
     pub fn enumerate_displays(
         _soft_brightness: &HashMap<u32, u8>,
         _soft_warmth: &HashMap<u32, u8>,
+        _soft_gamma: &HashMap<u32, f32>,
+        _soft_black_level: &HashMap<u32, i8>,
     ) -> Vec<MacDisplay> {
         Vec::new()
     }
@@ -645,10 +664,12 @@ mod native {
         Err("macOS CoreGraphics APIs are only available on macOS.".to_string())
     }
 
-    pub fn apply_gamma_brightness_and_warmth(
+    pub fn apply_optical_lut(
         _display_id: u32,
         _brightness_percent: u8,
         _warmth_percent: u8,
+        _gamma: f32,
+        _black_level: i8,
     ) -> Result<(), String> {
         Err("macOS CoreGraphics gamma control is only available on macOS.".to_string())
     }
@@ -664,7 +685,7 @@ mod native {
 }
 
 pub use native::{
-    apply_gamma_brightness_and_warmth, enumerate_displays, restore_colorsync_gamma,
+    apply_optical_lut, enumerate_displays, restore_colorsync_gamma,
     set_display_mirroring, set_display_mode, set_main_display,
 };
 

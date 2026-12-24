@@ -271,14 +271,32 @@ export const HardwareOsdPage: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  disabled={!ddcActive || !byCode(0x8d) || byCode(0x8d)?.writeStatus !== 'supported'}
+                  disabled={
+                    !ddcActive ||
+                    !(
+                      byCode(0x8d)?.writeStatus === 'supported' ||
+                      byCode(0x62)?.writeStatus === 'supported'
+                    )
+                  }
                   onClick={() => {
-                    const muted = byCode(0x8d)?.currentValue === 1;
-                    handleDiscrete(0x8d, muted ? 2 : 1);
+                    const muteFeat = byCode(0x8d);
+                    if (muteFeat?.writeStatus === 'supported') {
+                      handleDiscrete(0x8d, muteFeat.currentValue === 1 ? 2 : 1);
+                      return;
+                    }
+                    const volFeat = byCode(0x62);
+                    if (volFeat?.writeStatus === 'supported' && target) {
+                      if ((volFeat.currentValue ?? 0) > 0) {
+                        handleDiscrete(0x62, 0);
+                      } else {
+                        const prev = previousVcpValues[`${target.displayId}:${0x62}`] ?? 50;
+                        handleDiscrete(0x62, prev > 0 ? prev : 50);
+                      }
+                    }
                   }}
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#0D0E12] px-3 py-1.5 text-xs font-medium text-[#FAFAFA] hover:border-[#F5A524]/50 disabled:opacity-40"
                 >
-                  {byCode(0x8d)?.currentValue === 1 ? (
+                  {byCode(0x8d)?.currentValue === 1 || byCode(0x62)?.currentValue === 0 ? (
                     <>
                       <VolumeX className="h-3.5 w-3.5 text-[#FF453A]" />
                       <span>Muted</span>

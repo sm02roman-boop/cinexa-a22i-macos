@@ -27,6 +27,7 @@ pub struct SharedState {
     pub logs: Mutex<Vec<HubEventLog>>,
     pub soft_brightness: Mutex<HashMap<u32, u8>>,
     pub soft_warmth: Mutex<HashMap<u32, u8>>,
+    pub cached_ddc: Mutex<Option<(bool, Vec<VcpFeature>)>>,
 }
 
 pub fn push_event(
@@ -77,6 +78,69 @@ pub fn build_metadata() -> AppMetadata {
     }
 }
 
+fn hydrate_ddc_into_displays(
+    detected: &mut [MacDisplay],
+    cached: Option<(bool, Vec<VcpFeature>)>,
+) {
+    for disp in detected.iter_mut() {
+        disp.ddc_transport = transport_name().to_string();
+        if !disp.is_builtin {
+            if let Some((alive, ref features)) = cached {
+                disp.ddc_supported = alive;
+                if alive {
+                    disp.brightness_mode = BrightnessControlMode::HardwareDdc;
+                    if let Some(hw_b) = features
+                        .iter()
+                        .find(|f| f.code == 0x10)
+                        .and_then(|f| f.current_value)
+                    {
+                        disp.brightness_percent = hw_b.min(100) as u8;
+                    }
+                    disp.contrast_percent = features
+                        .iter()
+                        .find(|f| f.code == 0x12)
+                        .and_then(|f| f.current_value)
+                        .map(|v| v.min(100) as u8);
+                    disp.volume_percent = features
+                        .iter()
+                        .find(|f| f.code == 0x62)
+                        .and_then(|f| f.current_value)
+                        .map(|v| v.min(100) as u8);
+                    disp.muted = features
+                        .iter()
+                        .find(|f| f.code == 0x8D)
+                        .and_then(|f| f.current_value)
+                        .map(|v| v == 1);
+                }
+                disp.vcp_features = features.clone();
+            }
+        }
+    }
+}
+
+/// Fast CoreGraphics-only topology refresh (zero I²C bus traffic — safe for 1.2s background watcher).
+pub fn refresh_topology_only(state: &SharedState) -> Vec<MacDisplay> {
+    let b = state
+        .soft_brightness
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let w = state
+        .soft_warmth
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let mut detected = enumerate_displays(&b, &w);
+    let cached = state.cached_ddc.lock().ok().and_then(|g| g.clone());
+    hydrate_ddc_into_displays(&mut detected, cached);
+
+    if let Ok(mut guard) = state.displays.lock() {
+        *guard = detected.clone();
+    }
+    detected
+}
+
+/// Full hardware refresh: CoreGraphics topology + fresh Apple Silicon IOAVService I²C VCP probe.
 pub fn refresh_displays_inner(state: &SharedState) -> Vec<MacDisplay> {
     let b = state
         .soft_brightness
@@ -90,43 +154,21 @@ pub fn refresh_displays_inner(state: &SharedState) -> Vec<MacDisplay> {
         .unwrap_or_default();
     let mut detected = enumerate_displays(&b, &w);
 
-    // Enrich external monitors with live Apple Silicon IOAVService DDC/CI probe
-    let mut probed_once: Option<(bool, Vec<VcpFeature>)> = None;
-    for disp in &mut detected {
-        disp.ddc_transport = transport_name().to_string();
-        if !disp.is_builtin {
-            let (alive, features) = probed_once
-                .get_or_insert_with(probe_external_vcp_features)
-                .clone();
-            disp.ddc_supported = alive;
-            if alive {
-                disp.brightness_mode = BrightnessControlMode::HardwareDdc;
-                if let Some(hw_b) = features
-                    .iter()
-                    .find(|f| f.code == 0x10)
-                    .and_then(|f| f.current_value)
-                {
-                    disp.brightness_percent = hw_b.min(100) as u8;
-                }
-                disp.contrast_percent = features
-                    .iter()
-                    .find(|f| f.code == 0x12)
-                    .and_then(|f| f.current_value)
-                    .map(|v| v.min(100) as u8);
-                disp.volume_percent = features
-                    .iter()
-                    .find(|f| f.code == 0x62)
-                    .and_then(|f| f.current_value)
-                    .map(|v| v.min(100) as u8);
-                disp.muted = features
-                    .iter()
-                    .find(|f| f.code == 0x8D)
-                    .and_then(|f| f.current_value)
-                    .map(|v| v == 1);
-            }
-            disp.vcp_features = features;
+    let has_external = detected.iter().any(|d| !d.is_builtin);
+    let probed = if has_external {
+        let res = probe_external_vcp_features();
+        if let Ok(mut c) = state.cached_ddc.lock() {
+            *c = Some(res.clone());
         }
-    }
+        Some(res)
+    } else {
+        if let Ok(mut c) = state.cached_ddc.lock() {
+            *c = None;
+        }
+        None
+    };
+
+    hydrate_ddc_into_displays(&mut detected, probed);
 
     if let Ok(mut guard) = state.displays.lock() {
         *guard = detected.clone();
@@ -282,7 +324,18 @@ pub fn set_display_brightness_warmth(
         guard.insert(display_id, w);
     }
 
-    Ok(refresh_displays_inner(&state))
+    // Keep cached_ddc synchronized without re-probing all 22 registers on every slider drag!
+    if used_hw_ddc {
+        if let Ok(mut c) = state.cached_ddc.lock() {
+            if let Some((_, ref mut feats)) = *c {
+                if let Some(f) = feats.iter_mut().find(|x| x.code == 0x10) {
+                    f.current_value = Some(b as u32);
+                }
+            }
+        }
+    }
+
+    Ok(refresh_topology_only(&state))
 }
 
 #[tauri::command]
@@ -349,6 +402,15 @@ pub fn write_vcp_feature(
         .ok_or_else(|| "Display not found.".to_string())?;
 
     let resp = execute_validated_vcp_write(disp, code, value);
+    if resp.confirmed {
+        if let Ok(mut c) = state.cached_ddc.lock() {
+            if let Some((_, ref mut feats)) = *c {
+                if let Some(f) = feats.iter_mut().find(|x| x.code == code) {
+                    f.current_value = Some(resp.confirmed_value.unwrap_or(value));
+                }
+            }
+        }
+    }
     push_event(
         &state.logs,
         "vcp_write",

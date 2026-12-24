@@ -1,7 +1,7 @@
 {
   "name": "cinexa-studio",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "releaseChannel": "stable",
   "description": "CiNEXA Studio — Native macOS Display Manager & Auto Main Display utility engineered for the Walton CiNEXA A22i (WD215I09).",
   "type": "module",

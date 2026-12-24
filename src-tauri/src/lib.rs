@@ -5,7 +5,9 @@ mod mccs;
 mod models;
 mod storage;
 
-use commands::{apply_profile_inner, push_event, refresh_displays_inner, SharedState};
+use commands::{
+    apply_profile_inner, push_event, refresh_displays_inner, refresh_topology_only, SharedState,
+};
 use macos::{matches_auto_main_rule, set_display_mirroring, set_main_display};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -31,7 +33,8 @@ fn spawn_usb_hub_watcher(app_handle: tauri::AppHandle, state: Arc<SharedState>) 
                 .unwrap_or(1200);
             std::thread::sleep(Duration::from_millis(poll_ms));
 
-            let current = refresh_displays_inner(&state);
+            // Fast CoreGraphics-only topology check (zero I²C polling overhead!)
+            let current = refresh_topology_only(&state);
             let current_ids: HashSet<u32> = current.iter().map(|d| d.display_id).collect();
 
             if current_ids == known_ids {
@@ -167,6 +170,7 @@ pub fn run() {
                 logs: Mutex::new(Vec::new()),
                 soft_brightness: Mutex::new(HashMap::new()),
                 soft_warmth: Mutex::new(HashMap::new()),
+                cached_ddc: Mutex::new(None),
             });
 
             let initial = refresh_displays_inner(&state);

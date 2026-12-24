@@ -245,10 +245,6 @@ pub const STANDARD_PROBE_CATALOG: &[VcpSpec] = &[
     },
 ];
 
-pub fn lookup_spec(code: u8) -> Option<&'static VcpSpec> {
-    STANDARD_PROBE_CATALOG.iter().find(|s| s.code == code)
-}
-
 pub fn named_values_for(spec: &VcpSpec) -> Vec<VcpNamedValue> {
     spec.discrete_values
         .iter()

@@ -48,6 +48,8 @@ export const OpticalScrubber: React.FC<OpticalScrubberProps> = ({
         ? 'text-[#FAFAFA]'
         : 'text-[#F5A524]';
 
+  const step = max - min <= 15 ? 1 : 5;
+
   const nudge = (delta: number) => {
     if (disabled) return;
     const next = Math.min(max, Math.max(min, draft + delta));
@@ -73,7 +75,7 @@ export const OpticalScrubber: React.FC<OpticalScrubberProps> = ({
           <button
             type="button"
             disabled={disabled || draft <= min}
-            onClick={() => nudge(-5)}
+            onClick={() => nudge(-step)}
             aria-label={`Decrease ${label}`}
             className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-[#16181E] text-[#8A8F98] transition-colors hover:border-white/20 hover:text-white disabled:opacity-35"
           >
@@ -88,7 +90,7 @@ export const OpticalScrubber: React.FC<OpticalScrubberProps> = ({
           <button
             type="button"
             disabled={disabled || draft >= max}
-            onClick={() => nudge(5)}
+            onClick={() => nudge(step)}
             aria-label={`Increase ${label}`}
             className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-[#16181E] text-[#8A8F98] transition-colors hover:border-white/20 hover:text-white disabled:opacity-35"
           >

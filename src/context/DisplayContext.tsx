@@ -1,10 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { DEFAULT_PREFS, DEFAULT_RULE, isTauriMacRuntime, macBackend } from '@/services/macBackend';
+import {
+  DEFAULT_PREFS,
+  DEFAULT_RULE,
+  DEFAULT_SCHEDULE,
+  isTauriMacRuntime,
+  macBackend,
+} from '@/services/macBackend';
 import type {
   AppMetadata,
   AppPreferences,
   AutoMainRule,
+  CircadianSchedule,
   DdcProbeResult,
   DiagnosticSnapshot,
   DisplayProfile,
@@ -31,6 +38,7 @@ interface DisplayContextValue {
   setSelectedDisplayId: (id: number) => void;
   selectedDisplay: MacDisplay | null;
   autoMainRule: AutoMainRule;
+  schedule: CircadianSchedule;
   preferences: AppPreferences;
   profiles: DisplayProfile[];
   eventLogs: HubEventLog[];
@@ -64,6 +72,7 @@ interface DisplayContextValue {
   runDdcProbe: () => Promise<DdcProbeResult | null>;
   resetColorTables: () => Promise<void>;
   saveAutoMainRule: (rule: AutoMainRule) => Promise<void>;
+  saveSchedule: (next: CircadianSchedule) => Promise<void>;
   saveProfile: (profile: DisplayProfile) => Promise<void>;
   restoreDefaultProfiles: () => Promise<void>;
   deleteProfile: (id: string) => Promise<void>;
@@ -81,6 +90,7 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [displays, setDisplays] = useState<MacDisplay[]>([]);
   const [selectedDisplayId, setSelectedDisplayId] = useState<number | null>(null);
   const [autoMainRule, setAutoMainRule] = useState<AutoMainRule>(DEFAULT_RULE);
+  const [schedule, setSchedule] = useState<CircadianSchedule>(DEFAULT_SCHEDULE);
   const [preferences, setPreferences] = useState<AppPreferences>(DEFAULT_PREFS);
   const [profiles, setProfiles] = useState<DisplayProfile[]>([]);
   const [eventLogs, setEventLogs] = useState<HubEventLog[]>([]);
@@ -109,15 +119,17 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const hydrate = useCallback(async () => {
     setLoading(true);
     try {
-      const [meta, rule, prefs, profs, activeDisplays] = await Promise.all([
+      const [meta, rule, sched, prefs, profs, activeDisplays] = await Promise.all([
         macBackend.getAppMetadata(),
         macBackend.getAutoMainRule(),
+        macBackend.getSchedule(),
         macBackend.getPreferences(),
         macBackend.listProfiles(),
         macBackend.listDisplays(),
       ]);
       setMetadata(meta);
       setAutoMainRule(rule);
+      setSchedule(sched);
       setPreferences(prefs);
       setProfiles(profs);
       setDisplays(activeDisplays);
@@ -378,6 +390,22 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [notify, syncLogs],
   );
 
+  const saveSchedule = useCallback(
+    async (next: CircadianSchedule) => {
+      const saved = await macBackend.updateSchedule(next);
+      setSchedule(saved);
+      await syncLogs();
+      notify(
+        'success',
+        'Schedule Saved',
+        saved.enabled
+          ? `Day ${String(saved.dayHour).padStart(2, '0')}:00 · Night ${String(saved.nightHour).padStart(2, '0')}:00 active.`
+          : 'Day/Night auto-schedule paused.',
+      );
+    },
+    [notify, syncLogs],
+  );
+
   const saveProfile = useCallback(
     async (profile: DisplayProfile) => {
       const saved = await macBackend.saveProfile(profile);
@@ -455,6 +483,7 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setSelectedDisplayId,
         selectedDisplay,
         autoMainRule,
+        schedule,
         preferences,
         profiles,
         eventLogs,
@@ -476,6 +505,7 @@ export const DisplayProvider: React.FC<{ children: React.ReactNode }> = ({ child
         runDdcProbe,
         resetColorTables,
         saveAutoMainRule,
+        saveSchedule,
         saveProfile,
         restoreDefaultProfiles,
         deleteProfile,

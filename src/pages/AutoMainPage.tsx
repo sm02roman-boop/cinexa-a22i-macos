@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Clock, Star, Usb, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Moon, Star, Sun, Usb, XCircle } from 'lucide-react';
 import { useDisplays } from '@/context/DisplayContext';
 import { AppleToggle } from '@/components/AppleToggle';
 import type { AutoMainMatchMode, ExternalPosition } from '@/types/display';
@@ -12,8 +12,16 @@ const POSITIONS: Array<{ id: ExternalPosition; label: string; hint: string }> = 
 ];
 
 export const AutoMainPage: React.FC = () => {
-  const { displays, profiles, autoMainRule, eventLogs, saveAutoMainRule, promoteMain } =
-    useDisplays();
+  const {
+    displays,
+    profiles,
+    autoMainRule,
+    schedule,
+    eventLogs,
+    saveAutoMainRule,
+    saveSchedule,
+    promoteMain,
+  } = useDisplays();
 
   const patch = (partial: Partial<typeof autoMainRule>) => {
     void saveAutoMainRule({ ...autoMainRule, ...partial });
@@ -227,6 +235,96 @@ export const AutoMainPage: React.FC = () => {
           )}
         </section>
       </div>
+
+      {/* Day / Night Circadian Auto-Schedule */}
+      <section className="studio-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-[#F5A524]/30 bg-[#F5A524]/12 text-[#F5A524]">
+              <Sun className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-[#FAFAFA]">
+                Day / Night Circadian Auto-Schedule
+              </h2>
+              <p className="text-xs text-[#8A8F98]">
+                Automatically switches your WD215I09 between daytime and night Eye-Care profiles by clock hour
+              </p>
+            </div>
+          </div>
+          <AppleToggle
+            checked={schedule.enabled}
+            onChange={(v) => void saveSchedule({ ...schedule, enabled: v })}
+            label="Enable Day/Night Auto-Schedule"
+          />
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-white/[0.07] bg-[#0B0C0F] p-3.5 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-[#F5A524]">
+              <Sun className="h-3.5 w-3.5" />
+              <span>Daytime Switch</span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              <select
+                value={schedule.dayHour}
+                onChange={(e) => void saveSchedule({ ...schedule, dayHour: Number(e.target.value) })}
+                className="h-9 rounded-xl border border-white/10 bg-[#141519] px-2.5 font-mono text-xs text-[#FAFAFA]"
+              >
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={h}>
+                    {String(h).padStart(2, '0')}:00
+                  </option>
+                ))}
+              </select>
+              <select
+                value={schedule.dayProfileId}
+                onChange={(e) => void saveSchedule({ ...schedule, dayProfileId: e.target.value })}
+                className="col-span-2 h-9 rounded-xl border border-white/10 bg-[#141519] px-2.5 text-xs text-[#FAFAFA]"
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.07] bg-[#0B0C0F] p-3.5 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-[#34D399]">
+              <Moon className="h-3.5 w-3.5" />
+              <span>Nighttime Eye-Care Switch</span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              <select
+                value={schedule.nightHour}
+                onChange={(e) =>
+                  void saveSchedule({ ...schedule, nightHour: Number(e.target.value) })
+                }
+                className="h-9 rounded-xl border border-white/10 bg-[#141519] px-2.5 font-mono text-xs text-[#FAFAFA]"
+              >
+                {Array.from({ length: 24 }, (_, h) => (
+                  <option key={h} value={h}>
+                    {String(h).padStart(2, '0')}:00
+                  </option>
+                ))}
+              </select>
+              <select
+                value={schedule.nightProfileId}
+                onChange={(e) => void saveSchedule({ ...schedule, nightProfileId: e.target.value })}
+                className="col-span-2 h-9 rounded-xl border border-white/10 bg-[#141519] px-2.5 text-xs text-[#FAFAFA]"
+              >
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section className="studio-surface p-5">
         <h2 className="text-sm font-semibold text-[#FAFAFA]">Hot-Plug Event Timeline</h2>

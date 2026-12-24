@@ -173,16 +173,36 @@ export const SpatialDeskStage: React.FC<SpatialDeskStageProps> = ({
             </div>
 
             {/* Screen Center Hardware Spec */}
-            <div className="relative z-10 flex h-[118px] flex-col items-center justify-center px-4 text-center">
+            <div className="relative z-10 flex h-[118px] flex-col items-center justify-center px-3 text-center">
               <div className="text-sm font-semibold tracking-tight text-[#FAFAFA]">
                 {external?.name ?? 'Walton CiNEXA A22i'}
               </div>
-              <div className="mt-1 font-mono text-[11px] text-[#FAFAFA]/75">
+              <div className="mt-0.5 font-mono text-[11px] text-[#FAFAFA]/75">
                 {external
-                  ? `${external.logicalWidth} × ${external.logicalHeight}${external.isHidpi ? ' · HiDPI' : ''}`
+                  ? `${external.logicalWidth} × ${external.logicalHeight}${external.isHidpi ? ' · HiDPI' : ''}${external.isMirroring ? ' · Mirrored' : ''}`
                   : '1920 × 1080 · 21.45" IPS'}
               </div>
-              <div className="mt-2.5 flex items-center gap-2">
+              {external?.ddcSupported && (
+                <div className="mt-1.5 flex flex-wrap items-center justify-center gap-1 font-mono text-[9px]">
+                  <span className="rounded bg-[#34D399]/15 px-1.5 py-0.5 text-[#34D399]">
+                    DDC Live
+                  </span>
+                  <span className="rounded bg-black/45 px-1.5 py-0.5 text-[#F5A524]">
+                    Lum {Math.round(brightness)}%
+                  </span>
+                  {external.contrastPercent !== null && (
+                    <span className="rounded bg-black/45 px-1.5 py-0.5 text-[#FAFAFA]/80">
+                      Con {external.contrastPercent}%
+                    </span>
+                  )}
+                  {external.volumePercent !== null && (
+                    <span className="rounded bg-black/45 px-1.5 py-0.5 text-[#FAFAFA]/80">
+                      Vol {external.volumePercent}%
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className="mt-2 flex items-center gap-2">
                 {external && !external.isMain ? (
                   <button
                     type="button"

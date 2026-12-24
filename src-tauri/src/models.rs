@@ -286,6 +286,30 @@ impl Default for AppPreferences {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CircadianSchedule {
+    pub enabled: bool,
+    pub day_hour: u8,
+    pub day_profile_id: String,
+    pub night_hour: u8,
+    pub night_profile_id: String,
+    pub last_applied_slot: Option<String>,
+}
+
+impl Default for CircadianSchedule {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            day_hour: 7,
+            day_profile_id: "preset-studio-desk".to_string(),
+            night_hour: 20,
+            night_profile_id: "preset-midnight-darkroom".to_string(),
+            last_applied_slot: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AppMetadata {
     pub name: String,
     pub subtitle: String,

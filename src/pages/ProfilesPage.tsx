@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Bookmark,
   CheckCircle2,
   Copy,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -35,11 +37,14 @@ export const ProfilesPage: React.FC = () => {
   const [filterBadge, setFilterBadge] = useState<string>('All');
   const [lastReport, setLastReport] = useState<ProfileApplyReport | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingProfile, setEditingProfile] = useState<DisplayProfile | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<DisplayProfile | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [badge, setBadge] = useState('Desk');
   const [brightness, setBrightness] = useState(85);
   const [warmth, setWarmth] = useState(10);
+  const [volume, setVolume] = useState<number>(50);
   const [setAsMain, setSetAsMain] = useState(true);
 
   const filtered = useMemo(() => {
@@ -48,43 +53,69 @@ export const ProfilesPage: React.FC = () => {
   }, [profiles, filterBadge]);
 
   const openCreate = () => {
+    setEditingProfile(null);
     setName('');
     setDescription('');
     setBadge('Desk');
     setBrightness(target?.brightnessPercent ?? 85);
     setWarmth(target?.warmthPercent ?? 10);
+    setVolume(target?.volumePercent ?? 50);
     setSetAsMain(true);
+    setModalOpen(true);
+  };
+
+  const openEdit = (p: DisplayProfile) => {
+    setEditingProfile(p);
+    setName(p.name);
+    setDescription(p.description);
+    setBadge(p.badge || 'Desk');
+    setBrightness(p.brightnessPercent);
+    setWarmth(p.warmthPercent);
+    setVolume(p.volumePercent ?? target?.volumePercent ?? 50);
+    setSetAsMain(p.setAsMain);
     setModalOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+
+    const baseVcp = editingProfile
+      ? editingProfile.vcpSettings
+      : (target?.vcpFeatures ?? [])
+          .filter((f) => f.writeStatus === 'supported' && f.currentValue !== null)
+          .map((f) => ({
+            code: f.code,
+            hexCode: f.hexCode,
+            name: f.name,
+            value: f.currentValue ?? 0,
+          }));
+
+    const syncedVcp = baseVcp.map((entry) => {
+      if (entry.code === 0x10) return { ...entry, value: brightness };
+      if (entry.code === 0x62) return { ...entry, value: volume };
+      return entry;
+    });
+
     const prof: DisplayProfile = {
-      id: '',
+      id: editingProfile?.id ?? '',
       name: name.trim(),
       description: description.trim(),
       badge,
-      targetWidth: target?.logicalWidth ?? 1920,
-      targetHeight: target?.logicalHeight ?? 1080,
-      targetRefreshHz: target?.refreshRateHz ?? 100,
-      preferHidpi: target?.isHidpi ?? false,
+      targetWidth: editingProfile?.targetWidth ?? target?.logicalWidth ?? 1920,
+      targetHeight: editingProfile?.targetHeight ?? target?.logicalHeight ?? 1080,
+      targetRefreshHz: editingProfile?.targetRefreshHz ?? target?.refreshRateHz ?? 100,
+      preferHidpi: editingProfile?.preferHidpi ?? target?.isHidpi ?? false,
       brightnessPercent: brightness,
       warmthPercent: warmth,
-      volumePercent: target?.volumePercent ?? null,
+      volumePercent: volume,
       setAsMain,
-      vcpSettings: (target?.vcpFeatures ?? [])
-        .filter((f) => f.writeStatus === 'supported' && f.currentValue !== null)
-        .map((f) => ({
-          code: f.code,
-          hexCode: f.hexCode,
-          name: f.name,
-          value: f.currentValue ?? 0,
-        })),
+      vcpSettings: syncedVcp,
       updatedAt: new Date().toISOString(),
     };
     await saveProfile(prof);
     setModalOpen(false);
+    setEditingProfile(null);
   };
 
   const handleDuplicate = async (p: DisplayProfile) => {
@@ -94,6 +125,12 @@ export const ProfilesPage: React.FC = () => {
       name: `${p.name} (Copy)`,
       updatedAt: new Date().toISOString(),
     });
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    await deleteProfile(confirmDelete.id);
+    setConfirmDelete(null);
   };
 
   const handleApply = async (profileId: string) => {
@@ -257,6 +294,14 @@ export const ProfilesPage: React.FC = () => {
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
+                    onClick={() => openEdit(p)}
+                    className="rounded-lg p-1.5 text-[#8A8F98] hover:bg-white/[0.06] hover:text-[#F5A524]"
+                    title="Edit or rename profile"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => void handleDuplicate(p)}
                     className="rounded-lg p-1.5 text-[#8A8F98] hover:bg-white/[0.06] hover:text-white"
                     title="Duplicate profile"
@@ -265,7 +310,7 @@ export const ProfilesPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void deleteProfile(p.id)}
+                    onClick={() => setConfirmDelete(p)}
                     className="rounded-lg p-1.5 text-[#8A8F98] hover:bg-[#FF453A]/15 hover:text-[#FF453A]"
                     title="Delete profile"
                   >
@@ -295,10 +340,15 @@ export const ProfilesPage: React.FC = () => {
             className="w-full max-w-md rounded-2xl border border-white/10 bg-[#141519] p-5 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
-              <h3 className="text-sm font-semibold text-[#FAFAFA]">Snapshot Current Profile</h3>
+              <h3 className="text-sm font-semibold text-[#FAFAFA]">
+                {editingProfile ? `Edit "${editingProfile.name}"` : 'Snapshot Current Profile'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={() => {
+                  setModalOpen(false);
+                  setEditingProfile(null);
+                }}
                 className="text-[#8A8F98] hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -356,9 +406,9 @@ export const ProfilesPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="mb-1 block text-[#8A8F98]">Brightness ({brightness}%)</label>
+                  <label className="mb-1 block text-[#8A8F98]">Bright ({brightness}%)</label>
                   <input
                     type="range"
                     min={15}
@@ -379,13 +429,27 @@ export const ProfilesPage: React.FC = () => {
                     className="w-full accent-[#F5A524]"
                   />
                 </div>
+                <div>
+                  <label className="mb-1 block text-[#8A8F98]">Vol ({volume}%)</label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={volume}
+                    onChange={(e) => setVolume(Number(e.target.value))}
+                    className="w-full accent-[#F5A524]"
+                  />
+                </div>
               </div>
             </div>
 
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
+                onClick={() => {
+                  setModalOpen(false);
+                  setEditingProfile(null);
+                }}
                 className="rounded-full border border-white/10 px-3.5 py-2 text-xs text-[#8A8F98] hover:text-white"
               >
                 Cancel
@@ -394,10 +458,46 @@ export const ProfilesPage: React.FC = () => {
                 type="submit"
                 className="rounded-full bg-[#F5A524] px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-[#f7b548]"
               >
-                Save Profile
+                {editingProfile ? 'Update Profile' : 'Save Profile'}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Confirm Destructive Delete Modal */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#141519] p-5 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FF453A]/15 text-[#FF453A]">
+                <AlertTriangle className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-[#FAFAFA]">Delete Profile?</h3>
+                <p className="mt-1 text-xs leading-relaxed text-[#8A8F98]">
+                  Remove <span className="font-semibold text-[#FAFAFA]">&quot;{confirmDelete.name}&quot;</span>? You can always bring back built-in WD215I09 presets with Restore Presets.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="rounded-full border border-white/10 px-3.5 py-1.5 text-xs text-[#8A8F98] hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDelete()}
+                className="rounded-full bg-[#FF453A] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#ff5f56]"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

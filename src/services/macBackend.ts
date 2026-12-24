@@ -3,6 +3,7 @@ import type {
   AppMetadata,
   AppPreferences,
   AutoMainRule,
+  CircadianSchedule,
   DdcProbeResult,
   DiagnosticSnapshot,
   DisplayProfile,
@@ -17,6 +18,16 @@ import type {
 const RULE_KEY = 'cinexa_studio.auto_main_rule.v1';
 const PREFS_KEY = 'cinexa_studio.preferences.v1';
 const PROFILES_KEY = 'cinexa_studio.profiles.v1';
+const SCHEDULE_KEY = 'cinexa_studio.schedule.v1';
+
+export const DEFAULT_SCHEDULE: CircadianSchedule = {
+  enabled: false,
+  dayHour: 7,
+  dayProfileId: 'preset-studio-desk',
+  nightHour: 20,
+  nightProfileId: 'preset-midnight-darkroom',
+  lastAppliedSlot: null,
+};
 
 export const DEFAULT_PROFILES: DisplayProfile[] = [
   {
@@ -427,6 +438,28 @@ export const macBackend = {
       ],
       summary: 'Skipped: native macOS hardware backend not attached.',
     };
+  },
+
+  async getSchedule(): Promise<CircadianSchedule> {
+    if (isTauriMacRuntime()) {
+      return invoke<CircadianSchedule>('get_schedule');
+    }
+    try {
+      const raw = localStorage.getItem(SCHEDULE_KEY);
+      return raw
+        ? { ...DEFAULT_SCHEDULE, ...(JSON.parse(raw) as Partial<CircadianSchedule>) }
+        : { ...DEFAULT_SCHEDULE };
+    } catch {
+      return { ...DEFAULT_SCHEDULE };
+    }
+  },
+
+  async updateSchedule(schedule: CircadianSchedule): Promise<CircadianSchedule> {
+    if (isTauriMacRuntime()) {
+      return invoke<CircadianSchedule>('update_schedule', { schedule });
+    }
+    localStorage.setItem(SCHEDULE_KEY, JSON.stringify(schedule));
+    return schedule;
   },
 
   async getPreferences(): Promise<AppPreferences> {

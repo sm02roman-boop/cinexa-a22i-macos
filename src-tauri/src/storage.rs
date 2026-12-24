@@ -1,4 +1,6 @@
-use crate::models::{AppPreferences, AutoMainRule, DisplayProfile, ProfileVcpEntry};
+use crate::models::{
+    AppPreferences, AutoMainRule, CircadianSchedule, DisplayProfile, ProfileVcpEntry,
+};
 use chrono::Utc;
 use std::fs;
 use std::path::PathBuf;
@@ -195,6 +197,19 @@ impl Storage {
         fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let data = serde_json::to_string_pretty(profiles).map_err(|e| e.to_string())?;
         fs::write(self.dir.join("profiles.json"), data).map_err(|e| e.to_string())
+    }
+
+    pub fn load_schedule(&self) -> CircadianSchedule {
+        fs::read_to_string(self.dir.join("schedule.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_schedule(&self, schedule: &CircadianSchedule) -> Result<(), String> {
+        fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let data = serde_json::to_string_pretty(schedule).map_err(|e| e.to_string())?;
+        fs::write(self.dir.join("schedule.json"), data).map_err(|e| e.to_string())
     }
 }
 

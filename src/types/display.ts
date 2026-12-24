@@ -188,6 +188,15 @@ export interface AppPreferences {
   eyeCareWarmthMax: number;
 }
 
+export interface CircadianSchedule {
+  enabled: boolean;
+  dayHour: number;
+  dayProfileId: string;
+  nightHour: number;
+  nightProfileId: string;
+  lastAppliedSlot: string | null;
+}
+
 export interface AppMetadata {
   name: string;
   subtitle: string;

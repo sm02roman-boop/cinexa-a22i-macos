@@ -7,9 +7,9 @@ use crate::macos::{
 };
 use crate::mccs::format_hex;
 use crate::models::{
-    AccessStatus, AppMetadata, AppPreferences, AutoMainRule, BrightnessControlMode, DdcProbeResult,
-    DiagnosticSnapshot, DisplayProfile, ExternalPosition, HubEventLog, MacDisplay,
-    ProfileApplyReport, ProfileApplyStep, VcpFeature, VcpWriteResponse,
+    AccessStatus, AppMetadata, AppPreferences, AutoMainRule, BrightnessControlMode,
+    CircadianSchedule, DdcProbeResult, DiagnosticSnapshot, DisplayProfile, ExternalPosition,
+    HubEventLog, MacDisplay, ProfileApplyReport, ProfileApplyStep, VcpFeature, VcpWriteResponse,
 };
 use crate::storage::{default_wd215i09_profiles, sync_macos_launch_agent, Storage};
 use chrono::Utc;
@@ -23,6 +23,7 @@ pub struct SharedState {
     pub displays: Mutex<Vec<MacDisplay>>,
     pub auto_main_rule: Mutex<AutoMainRule>,
     pub preferences: Mutex<AppPreferences>,
+    pub schedule: Mutex<CircadianSchedule>,
     pub profiles: Mutex<Vec<DisplayProfile>>,
     pub logs: Mutex<Vec<HubEventLog>>,
     pub soft_brightness: Mutex<HashMap<u32, u8>>,
@@ -782,6 +783,42 @@ pub fn apply_profile(
     state: State<'_, Arc<SharedState>>,
 ) -> Result<ProfileApplyReport, String> {
     apply_profile_inner(&profile_id, display_id, &state)
+}
+
+#[tauri::command]
+pub fn get_schedule(state: State<'_, Arc<SharedState>>) -> Result<CircadianSchedule, String> {
+    state
+        .schedule
+        .lock()
+        .map(|g| g.clone())
+        .map_err(|_| "Lock poisoned".to_string())
+}
+
+#[tauri::command]
+pub fn update_schedule(
+    schedule: CircadianSchedule,
+    state: State<'_, Arc<SharedState>>,
+) -> Result<CircadianSchedule, String> {
+    state.storage.save_schedule(&schedule)?;
+    if let Ok(mut guard) = state.schedule.lock() {
+        *guard = schedule.clone();
+    }
+    push_event(
+        &state.logs,
+        "schedule",
+        None,
+        true,
+        if schedule.enabled {
+            format!(
+                "Day/Night Auto-Schedule enabled (Day {:02}:00 / Night {:02}:00).",
+                schedule.day_hour, schedule.night_hour
+            )
+        } else {
+            "Day/Night Auto-Schedule paused.".to_string()
+        },
+        None,
+    );
+    Ok(schedule)
 }
 
 #[tauri::command]
